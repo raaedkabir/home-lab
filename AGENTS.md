@@ -27,6 +27,7 @@ Configuration for the TrueNAS home lab.
 - With `@aws-cdk/core:validateAgainstDefaultRules` on, validation findings stop synth. Acknowledge intentional ones with `cdk.Validations.of(scope).acknowledge({ id, reason })`.
 - CLI telemetry is on by default from version 2.1100.0. Run your own CDK commands with `CDK_DISABLE_CLI_TELEMETRY=true`, and ask before running `npx cdk cli-telemetry --disable`.
 - `.gitignore` excludes `cdk.context.json`, because its lookup keys contain the account ID.
+- A pre-commit hook checks each commit against `.editorconfig`. Install it once per clone: `uv tool install pre-commit`, then `pre-commit install`.
 
 ## Read the construct library docs before writing code
 
@@ -61,6 +62,7 @@ read a whole README into context or re-read a section you have already read.
 - `npx cdk synth` — synthesize the CloudFormation template.
 - `npx cdk diff` — compare against the deployed stack. It creates a temporary change set in the account.
 - `uv run pytest` in `stacks/route53-ddns` — run the updater's tests.
+- `pre-commit run --all-files` — check all files against `.editorconfig`.
 
 ## Working style
 
