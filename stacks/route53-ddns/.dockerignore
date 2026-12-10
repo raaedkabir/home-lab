@@ -1,0 +1,15 @@
+# =============================================================================
+# .dockerignore — route53-ddns
+# Send only the files that the image needs,
+# so that .env is never in the build context.
+# =============================================================================
+
+# Exclude everything, then allow each file that the image needs
+*
+
+# Python project and lock file (`uv sync --locked` needs both)
+!pyproject.toml
+!uv.lock
+
+# The updater
+!r53_ddns.py

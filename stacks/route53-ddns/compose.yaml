@@ -1,0 +1,13 @@
+# =============================================================================
+# compose.yaml — route53-ddns
+# Route 53 dynamic DNS updater.
+# =============================================================================
+
+services:
+  route53-ddns:
+    build: .
+    image: route53-ddns:local
+    pull_policy: build   # Build the image again on each deploy, so that it has the latest r53_ddns.py
+    container_name: route53-ddns
+    restart: unless-stopped
+    env_file: .env
