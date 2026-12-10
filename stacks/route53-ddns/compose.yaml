@@ -1,13 +1,12 @@
 # =============================================================================
 # compose.yaml — route53-ddns
 # Route 53 dynamic DNS updater.
+# GitHub Actions builds the image from this folder and pushes it to GHCR.
 # =============================================================================
 
 services:
   route53-ddns:
-    build: .
-    image: route53-ddns:local
-    pull_policy: build   # Build the image again on each deploy, so that it has the latest r53_ddns.py
+    image: ghcr.io/raaedkabir/route53-ddns:latest
     container_name: route53-ddns
     restart: unless-stopped
     env_file: .env

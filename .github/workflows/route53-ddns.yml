@@ -1,0 +1,56 @@
+# Test the Route 53 DDNS updater, then build its image and push it to GHCR
+name: route53-ddns
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - stacks/route53-ddns/**
+      - .github/workflows/route53-ddns.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: stacks/route53-ddns
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: 0.13.12   # The same uv version as the Dockerfile
+      - run: uv run --locked pytest
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Tag the image "sha-<commit>", and "latest" only on main. The labels link the package to this repo
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/route53-ddns
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha
+      - uses: docker/build-push-action@v7
+        with:
+          context: stacks/route53-ddns
+          platforms: linux/amd64   # The NAS runs on x86-64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
