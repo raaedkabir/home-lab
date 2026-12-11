@@ -1,14 +1,70 @@
-# Welcome to your CDK TypeScript project
+# Home lab
 
-This is a blank project for CDK development with TypeScript.
+Configuration for the TrueNAS home lab. `nas.raaedkabir.com` points to the public IP address of the home network, and `*.nas.raaedkabir.com` points to the NAS on the LAN.
 
-The `cdk.json` file tells the CDK Toolkit how to execute your app.
+This CDK app creates the AWS resources for the home lab. Its stack, `NasDnsStack`, manages the `nas.raaedkabir.com` hosted zone and the Amazon SES identity for that domain. The updater in `stacks/route53-ddns` keeps the `nas.raaedkabir.com` A record on the public IPv4 address of the home network (see `stacks/route53-ddns/README.md`).
 
-## Useful commands
+The settings (region, names, and IP addresses) are in `lib/settings.ts`. The app and the tests read them from there. The app deploys to the account of your AWS credentials, so that the account ID is not in the repo.
 
-* `npm run build`   type-check the project
-* `npm run watch`   watch for changes and type-check
-* `npm run test`    perform the jest unit tests
-* `npx cdk deploy`  deploy this stack to your default AWS account/region
-* `npx cdk diff`    compare deployed stack with current state
-* `npx cdk synth`   emits the synthesized CloudFormation template
+`stacks/` has one folder for each Docker Compose stack, with `compose.yaml`, `.env.example`, and the files that the stack builds. Each stack keeps its credentials in `.env`, which git ignores. To make one, copy `.env.example`.
+
+## What the stack deploys
+
+- Route 53 hosted zone for `nas.raaedkabir.com`. The `raaedkabir.com` zone delegates to it with an NS record that the stack owns. The TTL of that record is 1 hour, so that resolvers find a rebuilt zone quickly
+- `*.nas.raaedkabir.com` A record to the LAN IP address of the NAS (`wildcardIp`)
+- SES domain identity for `nas.raaedkabir.com` in ca-central-1, with Easy DKIM (2048-bit keys). Its three DKIM records and a DMARC record are in the hosted zone
+- IAM user `route53-ddns` for the updater. It can read the records in the zone, and it can UPSERT only the A records of the names in `ddnsRecordNames`
+- Termination protection on the stack
+
+The stack does not create the `nas.raaedkabir.com` A record. The updater creates and owns it, so that a deploy cannot set an old IP address.
+
+## Deployment steps
+
+Run the commands in this folder, except where a step says something different.
+
+1. Make sure that the AWS CLI uses the home lab account. Then install the dependencies and compare the stack with what is deployed:
+
+   ```zsh
+   aws sts get-caller-identity
+   npm ci
+   npx cdk diff
+   ```
+
+2. Deploy the stack. `npx cdk deploy` asks you to approve the IAM changes. Keep the `HostedZoneId` and `NameServers` outputs:
+
+   ```zsh
+   npx cdk deploy
+   ```
+
+3. After the first deploy, set up the updater, as `stacks/route53-ddns/README.md` describes. The updater creates the `nas.raaedkabir.com` A record. Until it does, `nas.raaedkabir.com` has no address.
+
+4. Check the delegation and the records:
+
+   ```zsh
+   dig +short NS nas.raaedkabir.com @1.1.1.1                     # the NameServers output
+   dig +short nas.raaedkabir.com @<a new name server>            # the public IP address
+   dig +short test.nas.raaedkabir.com @<a new name server>       # wildcardIp, from the wildcard record
+   ```
+
+   In the SES console (ca-central-1), the identity must show as verified, and DKIM as successful. SES checks the DKIM records again automatically, usually within minutes. You can also check with the CLI. The output must be `true` and `"SUCCESS"`:
+
+   ```zsh
+   aws sesv2 get-email-identity --email-identity nas.raaedkabir.com --region ca-central-1 \
+     --query '[VerifiedForSendingStatus, DkimAttributes.Status]'
+   ```
+
+## Notes
+
+- If an SCP or IAM policy denies requests outside ca-central-1 with `aws:RequestedRegion`, it must exempt `route53:*`. Route 53 is global, and its API calls count as us-east-1. IAM calls also count as us-east-1, so the deploy and `aws iam create-access-key` also need `iam:*` exempted.
+- To add a dynamic name, add it to `ddnsRecordNames` in `lib/settings.ts` and deploy. Then add it to `RECORD_NAMES` in the `.env` file of the updater. The IAM policy refuses names that are not in `ddnsRecordNames`.
+- The synth stops if the settings are wrong: each DDNS name must be in the zone, the zone must be under the parent zone, the wildcard cannot be a DDNS name, and the wildcard IP address must be IPv4. The synth also validates the template against the default CloudFormation rules (`@aws-cdk/core:validateAgainstDefaultRules`). The stack has no findings now. To accept an intentional finding, acknowledge its ID with a reason: `cdk.Validations.of(scope).acknowledge({ id, reason })`.
+- `npm test` synthesizes the stack with the feature flags in `cdk.json`, as a deploy does.
+- If the first deploy fails, the stack stays in the `ROLLBACK_COMPLETE` state with termination protection on. Turn off termination protection, so that `npx cdk deploy` can delete the failed stack, and then deploy again:
+
+  ```zsh
+  aws cloudformation update-termination-protection --no-enable-termination-protection \
+    --stack-name NasDnsStack --region ca-central-1
+  ```
+
+- If the stack creates the zone again, for example after you delete the stack, the zone gets a new ID. Set `HOSTED_ZONE_ID` in the `.env` file of the updater to the new `HostedZoneId` output, and change anything else that uses the old ID.
+- To delete the stack, first turn off termination protection, delete the access key of `route53-ddns`, and delete the A records that the updater created. CloudFormation did not create these, and they stop the deletion of the user and the zone.
