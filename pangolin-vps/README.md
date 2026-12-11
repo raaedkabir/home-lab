@@ -1,6 +1,6 @@
 # Pangolin VPS
 
-`PangolinVpsStack`, in the CDK app in the repo root, creates the DNS records for [Pangolin](https://github.com/fosrl/pangolin), which runs on a RackNerd VPS so the TrueNAS home server can be reached at `*.homelab.raaedkabir.com` without opening any ports at home.
+`PangolinVpsStack`, in the CDK app in the repo root, creates the DNS records and the Amazon SES setup for [Pangolin](https://github.com/fosrl/pangolin), which runs on a RackNerd VPS so the TrueNAS home server can be reached at `*.homelab.raaedkabir.com` without opening any ports at home.
 
 Newt runs on TrueNAS and connects to Pangolin through a WireGuard tunnel, and Pangolin proxies requests back through that tunnel.
 
@@ -50,9 +50,8 @@ Newt runs on TrueNAS and connects to Pangolin through a WireGuard tunnel, and Pa
    - Email functionality (SMTP): yes
      - SMTP host: `email-smtp.ca-central-1.amazonaws.com` (Amazon SES)
      - SMTP port: `587` (the default)
-     - SMTP username: the access key ID of the IAM user that sends email through SES. To find it, run `aws iam list-access-keys --user-name <iam-user>`
-     - SMTP password: the SES SMTP password for that access key
-     - No-reply email address: `no-reply@nas.raaedkabir.com`. SES sends only from verified domains and addresses, and `nas.raaedkabir.com` is a verified domain
+     - SMTP username and password: the SMTP credentials of the `ses-pangolin` IAM user (step 2)
+     - No-reply email address: `no-reply@homelab.raaedkabir.com`. SES sends only from verified domains and addresses, and the stack verifies `homelab.raaedkabir.com`
    - Server is IPv6 capable: no. The DNS records are IPv4 only
    - MaxMind GeoLite2 databases: yes
    - Install and start the containers: yes, with Docker

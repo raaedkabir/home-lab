@@ -1,7 +1,9 @@
 import * as net from 'net';
 import * as cdk from 'aws-cdk-lib/core';
+import * as cxschema from 'aws-cdk-lib/cloud-assembly-schema';
 import { Construct } from 'constructs';
 import * as route53 from 'aws-cdk-lib/aws-route53';
+import * as ses from 'aws-cdk-lib/aws-ses';
 import { normalizeName } from './dns-names';
 
 export interface PangolinVpsStackProps extends cdk.StackProps {
@@ -56,5 +58,39 @@ export class PangolinVpsStack extends cdk.Stack {
       target: route53.RecordTarget.fromIpAddresses(props.vpsIp),
       ttl: cdk.Duration.minutes(5),
     });
+
+    // Verify the domain in SES so that Pangolin can send email from it
+    // This also adds the DKIM records to the hosted zone
+    new ses.EmailIdentity(this, 'EmailIdentity', {
+      identity: ses.Identity.publicHostedZone(zone),
+      dkimIdentity: ses.DkimIdentity.easyDkim(ses.EasyDkimSigningKeyLength.RSA_2048_BIT),
+    });
+
+    // Add the DMARC record that the SES console recommends
+    new route53.TxtRecord(this, 'DmarcRecord', {
+      zone,
+      recordName: '_dmarc',
+      values: ['v=DMARC1; p=none;'],
+    });
+
+    // Check for the IAM user that Pangolin sends email with
+    // CDK keeps the result in cdk.context.json, so run `npx cdk context --clear` after you create the user
+    const smtpUserName = 'ses-pangolin';
+    const smtpUsers = cdk.ContextProvider.getValue(this, {
+      provider: cxschema.ContextProvider.CC_API_PROVIDER,
+      props: {
+        typeName: 'AWS::IAM::User',
+        exactIdentifier: smtpUserName,
+        propertiesToReturn: ['Arn'],
+      },
+      dummyValue: [],
+      mustExist: false,
+    }).value;
+
+    if (smtpUsers.length === 0) {
+      new cdk.CfnOutput(this, 'CreateSmtpUser', {
+        value: `The IAM user ${smtpUserName} does not exist. In the SES console (https://console.aws.amazon.com/ses/home?region=${this.region}), choose SMTP settings, select IAM SMTP credentials, and enter ${smtpUserName} as the user name. Then run "npx cdk context --clear"`,
+      });
+    }
   }
 }

@@ -5,7 +5,7 @@ Configuration for the TrueNAS home lab. `nas.raaedkabir.com` points to the publi
 This CDK app creates the AWS resources for the home lab. It has two stacks:
 
 - `NasDnsStack` manages the `nas.raaedkabir.com` hosted zone and the Amazon SES identity for that domain. The updater in `stacks/route53-ddns` keeps the `nas.raaedkabir.com` A record on the public IPv4 address of the home network (see `stacks/route53-ddns/README.md`)
-- `PangolinVpsStack` manages the `homelab.raaedkabir.com` hosted zone, which points to the VPS that runs Pangolin. `pangolin-vps/README.md` describes how to set up the VPS
+- `PangolinVpsStack` manages the `homelab.raaedkabir.com` hosted zone and the SES identity that Pangolin sends email from. `pangolin-vps/README.md` describes how to set up the VPS
 
 The settings (region, names, and IP addresses) are in `lib/settings.ts`. The app and the tests read them from there. The app deploys to the account of your AWS credentials, so that the account ID is not in the repo.
 
@@ -62,6 +62,7 @@ Run the commands in this folder, except where a step says something different.
 ## What PangolinVpsStack deploys
 
 - Route 53 hosted zone for `homelab.raaedkabir.com`. The `raaedkabir.com` zone delegates to it with an NS record that the stack owns, and its `homelab` and `*.homelab` A records point to the VPS IP address (`vpsIp` in `lib/settings.ts`)
+- SES domain identity for `homelab.raaedkabir.com` in ca-central-1, with Easy DKIM (2048-bit keys), so that Pangolin can send email from that domain. Its three DKIM records and a DMARC record are in the hosted zone
 - Termination protection on the stack
 
 ## Deploy PangolinVpsStack
@@ -73,6 +74,8 @@ aws sts get-caller-identity
 npm ci
 npx cdk deploy PangolinVpsStack
 ```
+
+If the output has `CreateSmtpUser`, the `ses-pangolin` IAM user that Pangolin sends email with does not exist. Create it in the SES console as the output says, and keep its SMTP username and password for the Pangolin installer (step 5 in `pangolin-vps/README.md`). Then run `npx cdk context --clear`, so that the next deploy finds the user.
 
 ## Notes
 
@@ -90,4 +93,4 @@ npx cdk deploy PangolinVpsStack
 
 - If `NasDnsStack` creates the zone again, for example after you delete the stack, the zone gets a new ID. Set `HOSTED_ZONE_ID` in the `.env` file of the updater to the new `HostedZoneId` output, and change anything else that uses the old ID.
 - To delete `NasDnsStack`, first turn off termination protection, delete the access keys of `route53-ddns` and `nginx-proxy-manager`, and delete the A records that the updater created. CloudFormation did not create these, and they stop the deletion of the user and the zone.
-- To delete `PangolinVpsStack`, first turn off termination protection with `aws cloudformation update-termination-protection --no-enable-termination-protection --stack-name PangolinVpsStack --region ca-central-1`. Then `npx cdk destroy PangolinVpsStack` deletes the hosted zone and its DNS records. It does not change the VPS.
+- To delete `PangolinVpsStack`, first turn off termination protection with `aws cloudformation update-termination-protection --no-enable-termination-protection --stack-name PangolinVpsStack --region ca-central-1`. Then `npx cdk destroy PangolinVpsStack` deletes the hosted zone, its DNS records, and the SES identity. It does not change the VPS or the `ses-pangolin` IAM user.
