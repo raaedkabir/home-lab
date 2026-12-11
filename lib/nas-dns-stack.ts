@@ -4,6 +4,7 @@ import { Construct } from 'constructs';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as route53 from 'aws-cdk-lib/aws-route53';
 import * as ses from 'aws-cdk-lib/aws-ses';
+import { isInZone, normalizeName } from './dns-names';
 
 export interface NasDnsStackProps extends cdk.StackProps {
   readonly zoneName: string;
@@ -145,12 +146,4 @@ export class NasDnsStack extends cdk.Stack {
 // three-digit octal escape (for example, '*' becomes '\052')
 export function iamRecordName(name: string): string {
   return normalizeName(name).replace(/[^a-z0-9_.-]/g, (c) => `\\${c.charCodeAt(0).toString(8).padStart(3, '0')}`);
-}
-
-function normalizeName(name: string): string {
-  return name.toLowerCase().replace(/\.$/, '');
-}
-
-function isInZone(name: string, zoneName: string): boolean {
-  return name === zoneName || name.endsWith(`.${zoneName}`);
 }

@@ -4,9 +4,10 @@ Configuration for the TrueNAS home lab.
 
 ## Layout
 
-- Repo root: AWS CDK app written in TypeScript. `bin/home-lab.ts` is the entry point, and `lib/nas-dns-stack.ts` defines `NasDnsStack`. `NasDnsStack` owns the `nas.raaedkabir.com` hosted zone, its delegation record in `raaedkabir.com`, its SES identity, and the IAM users for the dynamic DNS updater and for the DNS challenges of Nginx Proxy Manager.
+- Repo root: AWS CDK app written in TypeScript. `bin/home-lab.ts` is the entry point, and `lib/nas-dns-stack.ts` defines `NasDnsStack`. `NasDnsStack` owns the `nas.raaedkabir.com` hosted zone, its delegation record in `raaedkabir.com`, its SES identity, and the IAM users for the dynamic DNS updater and for the DNS challenges of Nginx Proxy Manager. `lib/pangolin-vps-stack.ts` defines `PangolinVpsStack`. It owns the EC2 instance that runs Pangolin, the `homelab.raaedkabir.com` hosted zone, and its delegation record in `raaedkabir.com`. `lib/dns-names.ts` has the name helpers that both stacks use. The app has two stacks, so name the stack in `npx cdk deploy`.
 - `stacks/<name>/`: one folder per Docker Compose stack, with `compose.yaml`, `.env.example`, and the files that the stack builds.
 - `stacks/route53-ddns/`: Python updater that keeps the `nas.raaedkabir.com` A record on the public IP. Manage its Python dependencies with uv (`pyproject.toml`, `uv.lock`). `.github/workflows/route53-ddns.yml` tests it and pushes its image to GHCR (`ghcr.io/raaedkabir/route53-ddns`).
+- `pangolin-vps/`: setup of Pangolin on the EC2 instance (`README.md`). `.gitignore` keeps the SSH key pair (`my-key-pair*`) out of git.
 
 ## AWS CDK environment (shared with other projects)
 
@@ -14,7 +15,7 @@ Configuration for the TrueNAS home lab.
 - The environment is already bootstrapped (`CDKToolkit`, qualifier `hnb659fds`). Don't re-bootstrap unless the CLI asks for a newer bootstrap version.
 - Shared resources, don't modify them outside your own stack:
   - The default VPC (public subnets only)
-  - Route 53 zone `raaedkabir.com` (its ID is `parentZone.hostedZoneId` in `lib/settings.ts`). `NasDnsStack` owns the `nas` delegation.
+  - Route 53 zone `raaedkabir.com` (its ID is `parentZone.hostedZoneId` in `lib/settings.ts`). `NasDnsStack` owns the `nas` delegation, and `PangolinVpsStack` owns the `homelab` delegation.
   - CDK asset bucket `cdk-hnb659fds-assets-<account>-ca-central-1`. `cdk gc` cleans the whole bucket, not just one project's files.
 - Other projects deploy stacks to the same account and region. Give any new stack a name that `aws cloudformation list-stacks` does not show.
 

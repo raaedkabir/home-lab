@@ -13,6 +13,9 @@ cdk.context.json
 # Secrets
 .env
 
+# SSH key pair for the EC2 instance
+my-key-pair*
+
 # Python
 __pycache__/
 .venv/
