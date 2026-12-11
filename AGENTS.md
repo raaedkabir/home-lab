@@ -17,6 +17,7 @@ Configuration for the TrueNAS home lab.
   - The default VPC (public subnets only)
   - Route 53 zone `raaedkabir.com` (its ID is `parentZone.hostedZoneId` in `lib/settings.ts`). `NasDnsStack` owns the `nas` delegation, and `PangolinVpsStack` owns the `homelab` delegation.
   - CDK asset bucket `cdk-hnb659fds-assets-<account>-ca-central-1`. `cdk gc` cleans the whole bucket, not just one project's files.
+- Name each IAM user for a client `<aws-service>-<client>`, for example `route53-ddns`, `route53-nginx-proxy-manager`, and `ses-pangolin`.
 - Other projects deploy stacks to the same account and region. Give any new stack a name that `aws cloudformation list-stacks` does not show.
 
 ## Toolchain

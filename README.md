@@ -17,7 +17,7 @@ The settings (region, names, and IP addresses) are in `lib/settings.ts`. The app
 - `*.nas.raaedkabir.com` A record to the LAN IP address of the NAS (`wildcardIp`)
 - SES domain identity for `nas.raaedkabir.com` in ca-central-1, with Easy DKIM (2048-bit keys). Its three DKIM records and a DMARC record are in the hosted zone
 - IAM user `route53-ddns` for the updater. It can read the records in the zone, and it can UPSERT only the A records of the names in `ddnsRecordNames`
-- IAM user `nginx-proxy-manager` for Nginx Proxy Manager. It can get Let's Encrypt certificates with DNS challenges: it can find the zone, and UPSERT and DELETE only the TXT records at `_acme-challenge.*` in it
+- IAM user `route53-nginx-proxy-manager` for Nginx Proxy Manager. It can get Let's Encrypt certificates with DNS challenges: it can find the zone, and UPSERT and DELETE only the TXT records at `_acme-challenge.*` in it
 - Termination protection on the stack
 
 The stack does not create the `nas.raaedkabir.com` A record. The updater creates and owns it, so that a deploy cannot set an old IP address.
@@ -92,5 +92,5 @@ If the output has `CreateSmtpUser`, the `ses-pangolin` IAM user that Pangolin se
   ```
 
 - If `NasDnsStack` creates the zone again, for example after you delete the stack, the zone gets a new ID. Set `HOSTED_ZONE_ID` in the `.env` file of the updater to the new `HostedZoneId` output, and change anything else that uses the old ID.
-- To delete `NasDnsStack`, first turn off termination protection, delete the access keys of `route53-ddns` and `nginx-proxy-manager`, and delete the A records that the updater created. CloudFormation did not create these, and they stop the deletion of the user and the zone.
+- To delete `NasDnsStack`, first turn off termination protection, delete the access keys of `route53-ddns` and `route53-nginx-proxy-manager`, and delete the A records that the updater created. CloudFormation did not create these, and they stop the deletion of the user and the zone.
 - To delete `PangolinVpsStack`, first turn off termination protection with `aws cloudformation update-termination-protection --no-enable-termination-protection --stack-name PangolinVpsStack --region ca-central-1`. Then `npx cdk destroy PangolinVpsStack` deletes the hosted zone, its DNS records, and the SES identity. It does not change the VPS or the `ses-pangolin` IAM user.

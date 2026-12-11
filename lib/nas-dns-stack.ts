@@ -101,7 +101,7 @@ export class NasDnsStack extends cdk.Stack {
     // Create the IAM user for Nginx Proxy Manager. It gets Let's Encrypt certificates with DNS challenges in the new zone.
     // Certbot finds the zone by its name, writes and then deletes a TXT record at _acme-challenge.<name>, and waits until
     // Route 53 applies each change. The user can change only those TXT records
-    const dnsChallengeUser = new iam.User(this, 'DnsChallengeUser', { userName: 'nginx-proxy-manager' });
+    const dnsChallengeUser = new iam.User(this, 'DnsChallengeUser', { userName: 'route53-nginx-proxy-manager' });
     dnsChallengeUser.addToPolicy(new iam.PolicyStatement({ actions: ['route53:ListHostedZones'], resources: ['*'] }));
     dnsChallengeUser.addToPolicy(new iam.PolicyStatement({ actions: ['route53:GetChange'], resources: ['arn:aws:route53:::change/*'] }));
     dnsChallengeUser.addToPolicy(new iam.PolicyStatement({
