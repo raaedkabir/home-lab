@@ -4,7 +4,7 @@ Configuration for the TrueNAS home lab.
 
 ## Layout
 
-- Repo root: AWS CDK app written in TypeScript. `bin/home-lab.ts` is the entry point, and `lib/nas-dns-stack.ts` defines `NasDnsStack`. `NasDnsStack` owns the `nas.raaedkabir.com` hosted zone, its delegation record in `raaedkabir.com`, its SES identity, and the IAM user for the dynamic DNS updater.
+- Repo root: AWS CDK app written in TypeScript. `bin/home-lab.ts` is the entry point, and `lib/nas-dns-stack.ts` defines `NasDnsStack`. `NasDnsStack` owns the `nas.raaedkabir.com` hosted zone, its delegation record in `raaedkabir.com`, its SES identity, and the IAM users for the dynamic DNS updater and for the DNS challenges of Nginx Proxy Manager.
 - `stacks/<name>/`: one folder per Docker Compose stack, with `compose.yaml`, `.env.example`, and the files that the stack builds.
 - `stacks/route53-ddns/`: Python updater that keeps the `nas.raaedkabir.com` A record on the public IP. Manage its Python dependencies with uv (`pyproject.toml`, `uv.lock`). `.github/workflows/route53-ddns.yml` tests it and pushes its image to GHCR (`ghcr.io/raaedkabir/route53-ddns`).
 

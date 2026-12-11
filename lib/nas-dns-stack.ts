@@ -97,6 +97,30 @@ export class NasDnsStack extends cdk.Stack {
       resources: [zone.hostedZoneArn],
     }));
 
+    // Create the IAM user for Nginx Proxy Manager. It gets Let's Encrypt certificates with DNS challenges in the new zone.
+    // Certbot finds the zone by its name, writes and then deletes a TXT record at _acme-challenge.<name>, and waits until
+    // Route 53 applies each change. The user can change only those TXT records
+    const dnsChallengeUser = new iam.User(this, 'DnsChallengeUser', { userName: 'nginx-proxy-manager' });
+    dnsChallengeUser.addToPolicy(new iam.PolicyStatement({ actions: ['route53:ListHostedZones'], resources: ['*'] }));
+    dnsChallengeUser.addToPolicy(new iam.PolicyStatement({ actions: ['route53:GetChange'], resources: ['arn:aws:route53:::change/*'] }));
+    dnsChallengeUser.addToPolicy(new iam.PolicyStatement({
+      actions: ['route53:ChangeResourceRecordSets'],
+      resources: [zone.hostedZoneArn],
+      conditions: {
+        // In StringLike, '*' matches any characters, so the second name covers each name below the zone
+        'ForAllValues:StringLike': {
+          'route53:ChangeResourceRecordSetsNormalizedRecordNames': [
+            `_acme-challenge.${iamRecordName(zoneName)}`,
+            `_acme-challenge.*.${iamRecordName(zoneName)}`,
+          ],
+        },
+        'ForAllValues:StringEquals': {
+          'route53:ChangeResourceRecordSetsRecordTypes': ['TXT'],
+          'route53:ChangeResourceRecordSetsActions': ['UPSERT', 'DELETE'],
+        },
+      },
+    }));
+
     new cdk.CfnOutput(this, 'HostedZoneId', {
       value: zone.hostedZoneId,
       description: 'HOSTED_ZONE_ID in stacks/route53-ddns/.env',
@@ -108,6 +132,10 @@ export class NasDnsStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'CreateAccessKeyCommand', {
       value: `aws iam create-access-key --user-name ${ddnsUser.userName}`,
       description: 'Run once, and put the key in stacks/route53-ddns/.env',
+    });
+    new cdk.CfnOutput(this, 'CreateDnsChallengeAccessKeyCommand', {
+      value: `aws iam create-access-key --user-name ${dnsChallengeUser.userName}`,
+      description: 'Run once, and put the key in the Route 53 DNS credentials of Nginx Proxy Manager',
     });
   }
 }

@@ -14,6 +14,7 @@ The settings (region, names, and IP addresses) are in `lib/settings.ts`. The app
 - `*.nas.raaedkabir.com` A record to the LAN IP address of the NAS (`wildcardIp`)
 - SES domain identity for `nas.raaedkabir.com` in ca-central-1, with Easy DKIM (2048-bit keys). Its three DKIM records and a DMARC record are in the hosted zone
 - IAM user `route53-ddns` for the updater. It can read the records in the zone, and it can UPSERT only the A records of the names in `ddnsRecordNames`
+- IAM user `nginx-proxy-manager` for Nginx Proxy Manager. It can get Let's Encrypt certificates with DNS challenges: it can find the zone, and UPSERT and DELETE only the TXT records at `_acme-challenge.*` in it
 - Termination protection on the stack
 
 The stack does not create the `nas.raaedkabir.com` A record. The updater creates and owns it, so that a deploy cannot set an old IP address.
@@ -37,6 +38,8 @@ Run the commands in this folder, except where a step says something different.
    ```
 
 3. After the first deploy, set up the updater, as `stacks/route53-ddns/README.md` describes. The updater creates the `nas.raaedkabir.com` A record. Until it does, `nas.raaedkabir.com` has no address.
+
+   Then give Nginx Proxy Manager its access key. Run the `CreateDnsChallengeAccessKeyCommand` output, and put the key in the Route 53 DNS credentials of Nginx Proxy Manager.
 
 4. Check the delegation and the records:
 
@@ -67,4 +70,4 @@ Run the commands in this folder, except where a step says something different.
   ```
 
 - If the stack creates the zone again, for example after you delete the stack, the zone gets a new ID. Set `HOSTED_ZONE_ID` in the `.env` file of the updater to the new `HostedZoneId` output, and change anything else that uses the old ID.
-- To delete the stack, first turn off termination protection, delete the access key of `route53-ddns`, and delete the A records that the updater created. CloudFormation did not create these, and they stop the deletion of the user and the zone.
+- To delete the stack, first turn off termination protection, delete the access keys of `route53-ddns` and `nginx-proxy-manager`, and delete the A records that the updater created. CloudFormation did not create these, and they stop the deletion of the user and the zone.
