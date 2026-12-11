@@ -1,11 +1,11 @@
 # Home lab
 
-Configuration for the TrueNAS home lab. `nas.raaedkabir.com` points to the public IP address of the home network, and `*.nas.raaedkabir.com` points to the NAS on the LAN. `*.homelab.raaedkabir.com` reaches the NAS from outside through Pangolin on an EC2 instance, without open ports at home.
+Configuration for the TrueNAS home lab. `nas.raaedkabir.com` points to the public IP address of the home network, and `*.nas.raaedkabir.com` points to the NAS on the LAN. `*.homelab.raaedkabir.com` reaches the NAS from outside through Pangolin on a VPS, without open ports at home.
 
 This CDK app creates the AWS resources for the home lab. It has two stacks:
 
 - `NasDnsStack` manages the `nas.raaedkabir.com` hosted zone and the Amazon SES identity for that domain. The updater in `stacks/route53-ddns` keeps the `nas.raaedkabir.com` A record on the public IPv4 address of the home network (see `stacks/route53-ddns/README.md`)
-- `PangolinVpsStack` runs Pangolin on an EC2 instance, and manages the `homelab.raaedkabir.com` hosted zone that points to it. `pangolin-vps/README.md` describes how to set up Pangolin
+- `PangolinVpsStack` manages the `homelab.raaedkabir.com` hosted zone, which points to the VPS that runs Pangolin. `pangolin-vps/README.md` describes how to set up the VPS
 
 The settings (region, names, and IP addresses) are in `lib/settings.ts`. The app and the tests read them from there. The app deploys to the account of your AWS credentials, so that the account ID is not in the repo.
 
@@ -61,15 +61,12 @@ Run the commands in this folder, except where a step says something different.
 
 ## What PangolinVpsStack deploys
 
-- `t3.micro` Ubuntu 24.04 instance in the default VPC with a 20GB encrypted disk, 2GB of swap and an Elastic IP
-- Security group that allows SSH (22/tcp), HTTP/HTTPS (80, 443/tcp), WireGuard for sites (51820/udp) and clients (21820/udp), and ping
-- Route 53 hosted zone for `homelab.raaedkabir.com`. The `raaedkabir.com` zone delegates to it with an NS record that the stack owns, and its `homelab` and `*.homelab` A records point to the Elastic IP
-- The latest Pangolin installer in `/home/ubuntu/installer` downloaded on first boot
+- Route 53 hosted zone for `homelab.raaedkabir.com`. The `raaedkabir.com` zone delegates to it with an NS record that the stack owns, and its `homelab` and `*.homelab` A records point to the VPS IP address (`vpsIp` in `lib/settings.ts`)
 - Termination protection on the stack
 
 ## Deploy PangolinVpsStack
 
-First generate the SSH key pair, as step 1 in `pangolin-vps/README.md` describes, because the stack reads `pangolin-vps/my-key-pair.pub`. Then make sure that the AWS CLI uses the home lab account, and deploy the stack in this folder:
+Make sure that the AWS CLI uses the home lab account. Then deploy the stack in this folder:
 
 ```zsh
 aws sts get-caller-identity
@@ -93,6 +90,4 @@ npx cdk deploy PangolinVpsStack
 
 - If `NasDnsStack` creates the zone again, for example after you delete the stack, the zone gets a new ID. Set `HOSTED_ZONE_ID` in the `.env` file of the updater to the new `HostedZoneId` output, and change anything else that uses the old ID.
 - To delete `NasDnsStack`, first turn off termination protection, delete the access keys of `route53-ddns` and `nginx-proxy-manager`, and delete the A records that the updater created. CloudFormation did not create these, and they stop the deletion of the user and the zone.
-- If you change the AMI, key pair, or disk of the Pangolin instance after you deploy, CloudFormation replaces the instance, which wipes the Pangolin install.
-- `cdk.context.json` keeps the AMI ID, so a new Ubuntu release does not replace the instance. To use a newer image, run `npx cdk context` to find the key. Run `npx cdk context --reset <key>` and redeploy.
-- To delete `PangolinVpsStack`, first turn off termination protection with `aws cloudformation update-termination-protection --no-enable-termination-protection --stack-name PangolinVpsStack --region ca-central-1`. Then `npx cdk destroy PangolinVpsStack` deletes all of the stack's resources. This includes the hosted zone, the Elastic IP, and the Pangolin data on the instance.
+- To delete `PangolinVpsStack`, first turn off termination protection with `aws cloudformation update-termination-protection --no-enable-termination-protection --stack-name PangolinVpsStack --region ca-central-1`. Then `npx cdk destroy PangolinVpsStack` deletes the hosted zone and its DNS records. It does not change the VPS.

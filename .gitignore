@@ -13,8 +13,8 @@ cdk.context.json
 # Secrets
 .env
 
-# SSH key pair for the EC2 instance
-my-key-pair*
+# SSH key pair for the VPS
+pangolin-vps-key*
 
 # Python
 __pycache__/

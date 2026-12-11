@@ -25,4 +25,6 @@ export const pangolinVpsSettings: PangolinVpsStackProps = {
   env,
   zoneName: 'homelab.raaedkabir.com',
   parentZone,
+  // Public IPv4 address of the VPS that runs Pangolin
+  vpsIp: '172.245.123.11',
 };
