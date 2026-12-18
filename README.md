@@ -11,6 +11,15 @@ The settings (region, names, and IP addresses) are in `lib/settings.ts`. The app
 
 `stacks/` has one folder for each Docker Compose stack, with `compose.yaml`, `.env.example`, and the files that the stack builds. Each stack keeps its credentials in `.env`, which git ignores. To make one, copy `.env.example`.
 
+## Architecture Diagram
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture/architecture-dark.svg">
+  <img alt="Architecture of the home lab and AWS resources" src="docs/architecture/architecture-light.svg">
+</picture>
+
+To change the diagram, see `docs/architecture/README.md`.
+
 ## What NasDnsStack deploys
 
 - Route 53 hosted zone for `nas.raaedkabir.com`. The `raaedkabir.com` zone delegates to it with an NS record that the stack owns. The TTL of that record is 1 hour, so that resolvers find a rebuilt zone quickly
