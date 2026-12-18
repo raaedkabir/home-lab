@@ -97,6 +97,7 @@ If the output has `CreateSmtpUser`, the `ses-pangolin` IAM user that Pangolin se
 - The synth stops if the settings are wrong: each DDNS name must be in the zone, the zone must be under the parent zone, the wildcard cannot be a DDNS name, and the wildcard IP address must be IPv4. The synth also validates the template against the default CloudFormation rules (`@aws-cdk/core:validateAgainstDefaultRules`). The stack has no findings now. To accept an intentional finding, acknowledge its ID with a reason: `cdk.Validations.of(scope).acknowledge({ id, reason })`.
 - `npm test` synthesizes the stacks with the feature flags in `cdk.json`, as a deploy does.
 - The app has two stacks, so name the stack in `npx cdk deploy`. `npx cdk diff` without a name compares both stacks.
+- The app tags each resource that supports tags with `project` = `home-lab`. To see the cost of the home lab in Cost Explorer, activate `project` in the Billing console under Cost allocation tags. The key shows there up to 24 hours after a deploy adds the tag, and activation takes up to 24 hours more. Cost Explorer has the tagged costs only from the activation onward. The same page can backfill up to 12 months.
 - If the first deploy of `NasDnsStack` fails, the stack stays in the `ROLLBACK_COMPLETE` state with termination protection on. Turn off termination protection, so that `npx cdk deploy` can delete the failed stack, and then deploy again:
 
   ```zsh
