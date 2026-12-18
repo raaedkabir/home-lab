@@ -4,7 +4,7 @@ Configuration for the TrueNAS home lab.
 
 ## Layout
 
-- Repo root: AWS CDK app written in TypeScript. `bin/home-lab.ts` is the entry point, and `lib/nas-dns-stack.ts` defines `NasDnsStack`. `NasDnsStack` owns the `nas.raaedkabir.com` hosted zone, its delegation record in `raaedkabir.com`, its SES identity, and the IAM users for the dynamic DNS updater and for the DNS challenges of Nginx Proxy Manager. `lib/pangolin-vps-stack.ts` defines `PangolinVpsStack`. It owns the `homelab.raaedkabir.com` hosted zone, its delegation record in `raaedkabir.com`, and the SES identity that Pangolin sends email from. Pangolin's SMTP user, `ses-pangolin`, comes from the SES console. The stack only checks that it exists. `lib/dns-names.ts` has the name helpers that both stacks use. The app has two stacks, so name the stack in `npx cdk deploy`.
+- Repo root: AWS CDK app written in TypeScript. `bin/home-lab.ts` is the entry point, and `lib/nas-dns-stack.ts` defines `NasDnsStack`. `NasDnsStack` owns the `nas.raaedkabir.com` hosted zone, its delegation record in `raaedkabir.com`, its SES identity, and the IAM users for the dynamic DNS updater and for the DNS challenges of Nginx Proxy Manager. It also owns the `home-lab` IAM group, which has each IAM user of the home lab and no policies. The SES console made the SMTP users `ses-truenas` and `ses-pangolin`, so the stack adds them to the group by name. `lib/pangolin-vps-stack.ts` defines `PangolinVpsStack`. It owns the `homelab.raaedkabir.com` hosted zone, its delegation record in `raaedkabir.com`, and the SES identity that Pangolin sends email from. Pangolin's SMTP user, `ses-pangolin`, comes from the SES console. The stack only checks that it exists. `lib/dns-names.ts` has the name helpers that both stacks use. The app has two stacks, so name the stack in `npx cdk deploy`.
 - `stacks/<name>/`: one folder per Docker Compose stack, with `compose.yaml`, `.env.example`, and the files that the stack builds.
 - `stacks/route53-ddns/`: Python updater that keeps the `nas.raaedkabir.com` A record on the public IP. Manage its Python dependencies with uv (`pyproject.toml`, `uv.lock`). `.github/workflows/route53-ddns.yml` tests it and pushes its image to GHCR (`ghcr.io/raaedkabir/route53-ddns`).
 - `pangolin-vps/`: setup of the VPS that runs Pangolin (`README.md`, `bootstrap.sh`). Keep `bootstrap.sh` to the package updates, the ufw rules, and the installer download. `.gitignore` keeps the SSH key pair (`pangolin-vps-key*`) out of git.
@@ -17,7 +17,7 @@ Configuration for the TrueNAS home lab.
   - The default VPC (public subnets only)
   - Route 53 zone `raaedkabir.com` (its ID is `parentZone.hostedZoneId` in `lib/settings.ts`). `NasDnsStack` owns the `nas` delegation, and `PangolinVpsStack` owns the `homelab` delegation.
   - CDK asset bucket `cdk-hnb659fds-assets-<account>-ca-central-1`. `cdk gc` cleans the whole bucket, not just one project's files.
-- Name each IAM user for a client `<aws-service>-<client>`, for example `route53-ddns`, `route53-nginx-proxy-manager`, and `ses-pangolin`.
+- Name each IAM user for a client `<aws-service>-<client>`, for example `route53-ddns`, `route53-nginx-proxy-manager`, `ses-pangolin`, and `ses-truenas`. Add each new IAM user of the home lab to the `home-lab` group in `NasDnsStack`. Don't give the group policies.
 - Other projects deploy stacks to the same account and region. Give any new stack a name that `aws cloudformation list-stacks` does not show.
 
 ## Toolchain

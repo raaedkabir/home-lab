@@ -27,6 +27,7 @@ To change the diagram, see `docs/architecture/README.md`.
 - SES domain identity for `nas.raaedkabir.com` in ca-central-1, with Easy DKIM (2048-bit keys). Its three DKIM records and a DMARC record are in the hosted zone
 - IAM user `route53-ddns` for the updater. It can read the records in the zone, and it can UPSERT only the A records of the names in `ddnsRecordNames`
 - IAM user `route53-nginx-proxy-manager` for Nginx Proxy Manager. It can get Let's Encrypt certificates with DNS challenges: it can find the zone, and UPSERT and DELETE only the TXT records at `_acme-challenge.*` in it
+- IAM group `home-lab` with the IAM users of the home lab: `route53-ddns`, `route53-nginx-proxy-manager`, and the SMTP users `ses-truenas` and `ses-pangolin`. The group has no policies. The SES console creates the SMTP users, so the stack only adds them to the group
 - Termination protection on the stack
 
 The stack does not create the `nas.raaedkabir.com` A record. The updater creates and owns it, so that a deploy cannot set an old IP address.
@@ -34,6 +35,8 @@ The stack does not create the `nas.raaedkabir.com` A record. The updater creates
 ## Deploy NasDnsStack
 
 Run the commands in this folder, except where a step says something different.
+
+The stack adds the SMTP users `ses-truenas` (TrueNAS email) and `ses-pangolin` (Pangolin email) to the `home-lab` group, so they must exist before the deploy. To create a missing one, open the SES console in ca-central-1, choose SMTP settings, select IAM SMTP credentials, and enter the user name. Keep its SMTP username and password.
 
 1. Make sure that the AWS CLI uses the home lab account. Then install the dependencies and compare the stack with what is deployed:
 
@@ -89,6 +92,7 @@ If the output has `CreateSmtpUser`, the `ses-pangolin` IAM user that Pangolin se
 ## Notes
 
 - If an SCP or IAM policy denies requests outside ca-central-1 with `aws:RequestedRegion`, it must exempt `route53:*`. Route 53 is global, and its API calls count as us-east-1. IAM calls also count as us-east-1, so the deploy and `aws iam create-access-key` also need `iam:*` exempted.
+- The SES console created `ses-truenas` as `HomeLab`. It was renamed with `aws iam update-user --user-name HomeLab --new-user-name ses-truenas`. A rename keeps the access key, so the SMTP username and password in TrueNAS still work.
 - To add a dynamic name, add it to `ddnsRecordNames` in `lib/settings.ts` and deploy. Then add it to `RECORD_NAMES` in the `.env` file of the updater. The IAM policy refuses names that are not in `ddnsRecordNames`.
 - The synth stops if the settings are wrong: each DDNS name must be in the zone, the zone must be under the parent zone, the wildcard cannot be a DDNS name, and the wildcard IP address must be IPv4. The synth also validates the template against the default CloudFormation rules (`@aws-cdk/core:validateAgainstDefaultRules`). The stack has no findings now. To accept an intentional finding, acknowledge its ID with a reason: `cdk.Validations.of(scope).acknowledge({ id, reason })`.
 - `npm test` synthesizes the stacks with the feature flags in `cdk.json`, as a deploy does.
