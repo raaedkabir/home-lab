@@ -2,7 +2,8 @@
 """Route 53 dynamic DNS: keep A records on the public IPv4 address of this network.
 
 Every CHECK_INTERVAL seconds, the updater gets the public address from
-myexternalip.com and compares it with each record in Route 53. It UPSERTs the
+myexternalip.com. If that site fails, it tries icanhazip.com, then ipify.org.
+It compares the address with each record in Route 53, and it UPSERTs the
 records that are wrong or missing, all in one change batch. Route 53 is the
 source of truth, so the updater needs no local state file, and a restart or a
 manual edit is safe.
@@ -13,8 +14,10 @@ Environment variables
                    nas.example.com,vpn.example.com                           (required)
   TTL              TTL of the records, in seconds                                 (300)
   CHECK_INTERVAL   Seconds between checks. The minimum is 60                      (300)
-  IP_URL           URL that returns only the public IPv4 address
-                                                    (https://ipv4.myexternalip.com/raw)
+  IP_URL           URLs, separated by commas, that return only the public IPv4
+                   address. The updater tries them in order
+                         (https://ipv4.myexternalip.com/raw,https://ipv4.icanhazip.com,
+                                                                 https://api.ipify.org)
   LOG_LEVEL        DEBUG, INFO, WARNING, ...                                     (INFO)
   AWS credentials  Any standard source: AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY,
                    AWS_PROFILE, ~/.aws/credentials, ...
@@ -40,7 +43,12 @@ import boto3
 
 log = logging.getLogger("r53-ddns")
 
-DEFAULT_IP_URL = "https://ipv4.myexternalip.com/raw"  # This host answers only on IPv4, which A records need
+# These hosts answer only on IPv4, which A records need
+DEFAULT_IP_URLS = (
+    "https://ipv4.myexternalip.com/raw",
+    "https://ipv4.icanhazip.com",
+    "https://api.ipify.org",
+)
 MIN_INTERVAL = 60  # myexternalip.com allows 30 requests a minute. One check a minute is sufficient
 
 
@@ -64,6 +72,19 @@ def public_ipv4(url: str) -> str:
     if ip.version != 4 or not ip.is_global:
         raise ValueError(f"{url} returned {ip}, which is not a public IPv4 address")
     return str(ip)
+
+
+def first_public_ipv4(urls: list[str]) -> str:
+    """Return the answer of public_ipv4() for the first URL in `urls` that gives one.
+
+    Raise the error of the last URL if every URL fails.
+    """
+    for url in urls[:-1]:
+        try:
+            return public_ipv4(url)
+        except Exception as exc:
+            log.warning("%s failed: %s. Trying the next URL", url, exc)
+    return public_ipv4(urls[-1])
 
 
 def find_a_record(r53, zone_id: str, name: str) -> dict | None:
@@ -147,7 +168,8 @@ def main() -> int:
         log.warning("CHECK_INTERVAL %ds is below the %ds minimum; using %ds",
                     interval, MIN_INTERVAL, MIN_INTERVAL)
         interval = MIN_INTERVAL
-    ip_url = os.environ.get("IP_URL", DEFAULT_IP_URL)
+    ip_urls = [u.strip() for u in os.environ.get("IP_URL", "").split(",")
+               if u.strip()] or list(DEFAULT_IP_URLS)
 
     # Route 53 is a global service. Its API is in us-east-1.
     r53 = boto3.client("route53", region_name="us-east-1")
@@ -159,7 +181,7 @@ def main() -> int:
     while True:
         ok = True
         try:
-            ip = public_ipv4(ip_url)
+            ip = first_public_ipv4(ip_urls)
             if ip != last_ip:
                 log.info("Public IP is %s", ip)
                 last_ip = ip

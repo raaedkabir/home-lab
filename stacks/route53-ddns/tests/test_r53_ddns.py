@@ -1,4 +1,4 @@
-"""Tests for r53_ddns.py. They use the Route 53 mock of moto, and a local server in place of myexternalip.com."""
+"""Tests for r53_ddns.py. They use the Route 53 mock of moto, and a local server in place of the IP lookup sites."""
 
 import http.server
 import importlib.util
@@ -23,6 +23,7 @@ _spec.loader.exec_module(r53_ddns)
 
 ZONE = "nas.example.com"
 LAN_IP = "192.168.1.20"
+DEAD_URL = "http://127.0.0.1:1/raw"  # Nothing listens on port 1, so the connection fails at once
 
 
 @pytest.fixture(autouse=True)
@@ -33,7 +34,7 @@ def fake_aws_credentials(monkeypatch):
     monkeypatch.delenv("AWS_PROFILE", raising=False)
 
 
-# ---------- Local server in place of myexternalip.com ----------
+# ---------- Local server in place of the IP lookup sites ----------
 class FakeIP(http.server.BaseHTTPRequestHandler):
     body, status = "8.8.8.8\n", 200
 
@@ -134,6 +135,19 @@ def test_public_ipv4_rate_limited(ip_url, ip_says):
         r53_ddns.public_ipv4(ip_url)
 
 
+def test_tries_the_next_url_if_one_fails(ip_url, ip_says, caplog):
+    caplog.set_level("WARNING")
+    ip_says("8.8.8.8\n")
+    assert r53_ddns.first_public_ipv4([DEAD_URL, ip_url]) == "8.8.8.8"
+    assert f"{DEAD_URL} failed" in caplog.text
+
+
+def test_raises_the_last_error_if_every_url_fails(ip_url, ip_says):
+    ip_says("<html>oops</html>")
+    with pytest.raises(ValueError, match="not an IP address"):
+        r53_ddns.first_public_ipv4([DEAD_URL, ip_url])
+
+
 # ---------- sync() against the Route 53 mock ----------
 def test_creates_apex_and_leaves_everything_else_alone(zone):
     r53, zone_id = zone
@@ -213,7 +227,7 @@ def run_once(env):
 
 def test_once_mode(moto_server, ip_url, ip_says):
     endpoint, r53, zone_id = moto_server
-    env = script_env(endpoint, zone_id, ip_url)
+    env = script_env(endpoint, zone_id, f"{DEAD_URL}, {ip_url}")  # The first URL fails, so the second answers
 
     first = run_once(env)
     assert first.returncode == 0, first.stderr

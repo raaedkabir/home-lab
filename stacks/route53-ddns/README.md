@@ -4,7 +4,7 @@ This Docker Compose stack keeps the `nas.raaedkabir.com` A record on the public 
 
 ## What the updater does
 
-- Every 300 seconds (`CHECK_INTERVAL`, minimum 60), it gets the public IPv4 address from `https://ipv4.myexternalip.com/raw` (`IP_URL`). The site allows 30 requests a minute
+- Every 300 seconds (`CHECK_INTERVAL`, minimum 60), it gets the public IPv4 address from `https://ipv4.myexternalip.com/raw`. That site allows 30 requests a minute. If it fails, the updater tries `https://ipv4.icanhazip.com`, then `https://api.ipify.org`. To use other URLs, set `IP_URL` to a list separated by commas. The updater tries them in order
 - It reads the A record of each name in `RECORD_NAMES` from Route 53, and it UPSERTs the records that are wrong or missing in one change batch. Route 53 is the source of truth, so the updater keeps no state, and a restart or a manual edit is safe
 - It does not change alias records. It rejects answers that are not public IPv4 addresses, for example a captive portal page or a carrier-grade NAT address
 - It logs when the public IP address changes, when it changes a record, and when a check fails
@@ -33,7 +33,7 @@ This Docker Compose stack keeps the `nas.raaedkabir.com` A record on the public 
 
 ## Notes
 
-- Keep the updater on a normal Docker network. With `network_mode: service:<VPN container>`, or on a host whose traffic goes through a VPN, myexternalip.com reports the address of the VPN, and the record points to the VPN.
+- Keep the updater on a normal Docker network. With `network_mode: service:<VPN container>`, or on a host whose traffic goes through a VPN, the IP lookup sites report the address of the VPN, and the record points to the VPN.
 - `RECORD_NAMES` can contain only names from `ddnsRecordNames` in `lib/settings.ts` in the repo root. The IAM policy refuses other names. It also refuses `*.nas.raaedkabir.com`, which the CDK stack owns.
 - To see the changes without making them, add `--dry-run`: `docker compose run --rm route53-ddns --once --dry-run`.
 - To run the updater without Docker, install [uv](https://docs.astral.sh/uv/), set the same environment variables, and run `uv run --no-dev r53_ddns.py` in this folder. uv installs the dependencies from `uv.lock`. Or run `uv run --directory <this folder> --no-dev r53_ddns.py --once` from cron.
