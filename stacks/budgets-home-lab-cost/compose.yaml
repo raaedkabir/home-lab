@@ -1,0 +1,14 @@
+# =============================================================================
+# compose.yaml — budgets-home-lab-cost
+# Serves the cost of the home lab this month to Home Assistant.
+# GitHub Actions builds the image from this folder and pushes it to GHCR.
+# =============================================================================
+
+services:
+  budgets-home-lab-cost:
+    image: ghcr.io/raaedkabir/budgets-home-lab-cost:latest
+    container_name: budgets-home-lab-cost
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "8150:8080"   # Home Assistant reads http://<NAS IP address>:8150/

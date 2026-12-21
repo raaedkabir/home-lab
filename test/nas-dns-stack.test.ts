@@ -27,6 +27,7 @@ const [identityId] = Object.keys(template.findResources('AWS::SES::EmailIdentity
 const userIds = Object.keys(template.findResources('AWS::IAM::User'));
 const ddnsUserId = userIds.find((id) => id.startsWith('DdnsUser'));
 const dnsChallengeUserId = userIds.find((id) => id.startsWith('DnsChallengeUser'));
+const costUserId = userIds.find((id) => id.startsWith('CostUser'));
 const userStatements = (userId?: string) => Object.values(template.findResources('AWS::IAM::Policy', {
   Properties: { Users: [{ Ref: userId }] },
 })).map((policy) => policy.Properties.PolicyDocument.Statement);
@@ -82,6 +83,20 @@ test('Nginx Proxy Manager user can change only the DNS challenge TXT records in 
   for (const name of [zone, `*.${zone}`, `_dmarc.${zone}`, `_acme-challenge.not${zone}`, ...nasDnsSettings.ddnsRecordNames]) {
     expect(allowed(name)).toBe(false);
   }
+});
+
+test('Cost user can read only the home lab budget, which filters on the cost allocation tag', () => {
+  const [budget] = Object.values(template.findResources('AWS::Budgets::Budget')).map((b) => b.Properties.Budget);
+  // A budget finds a user-defined tag only with the "user:" prefix on the key
+  const { key, value } = nasDnsSettings.costAllocationTag;
+  expect(budget.FilterExpression).toEqual({ Tags: { Key: `user:${key}`, Values: [value] } });
+
+  // The ARN of a budget has no region
+  expect(userStatements(costUserId)).toEqual([[{
+    Effect: 'Allow',
+    Action: 'budgets:ViewBudget',
+    Resource: `arn:aws:budgets::123456789012:budget/${budget.BudgetName}`,
+  }]]);
 });
 
 test('Stack does not create the DDNS records', () => {

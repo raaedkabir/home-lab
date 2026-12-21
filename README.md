@@ -27,7 +27,9 @@ To change the diagram, see `docs/architecture/README.md`.
 - SES domain identity for `nas.raaedkabir.com` in ca-central-1, with Easy DKIM (2048-bit keys). Its three DKIM records and a DMARC record are in the hosted zone
 - IAM user `route53-ddns` for the updater. It can read the records in the zone, and it can UPSERT only the A records of the names in `ddnsRecordNames`
 - IAM user `route53-nginx-proxy-manager` for Nginx Proxy Manager. It can get Let's Encrypt certificates with DNS challenges: it can find the zone, and UPSERT and DELETE only the TXT records at `_acme-challenge.*` in it
-- IAM group `home-lab` with the IAM users of the home lab: `route53-ddns`, `route53-nginx-proxy-manager`, and the SMTP users `ses-truenas` and `ses-pangolin`. The group has no policies. The SES console creates the SMTP users, so the stack only adds them to the group
+- AWS Budget `home-lab`, with the monthly limit `monthlyBudgetUsd` from `lib/settings.ts`. It has only the costs of resources with the cost allocation tag `project` = `home-lab`, and it sends no alerts
+- IAM user `budgets-home-lab-cost` for the home lab cost service (`stacks/budgets-home-lab-cost`), which shows the spend of the budget in Home Assistant. It can only read the `home-lab` budget
+- IAM group `home-lab` with the IAM users of the home lab: `route53-ddns`, `route53-nginx-proxy-manager`, `budgets-home-lab-cost`, and the SMTP users `ses-truenas` and `ses-pangolin`. The group has no policies. The SES console creates the SMTP users, so the stack only adds them to the group
 - Termination protection on the stack
 
 The stack does not create the `nas.raaedkabir.com` A record. The updater creates and owns it, so that a deploy cannot set an old IP address.
@@ -55,6 +57,8 @@ The stack adds the SMTP users `ses-truenas` (TrueNAS email) and `ses-pangolin` (
 3. After the first deploy, set up the updater, as `stacks/route53-ddns/README.md` describes. The updater creates the `nas.raaedkabir.com` A record. Until it does, `nas.raaedkabir.com` has no address.
 
    Then give Nginx Proxy Manager its access key. Run the `CreateDnsChallengeAccessKeyCommand` output, and put the key in the Route 53 DNS credentials of Nginx Proxy Manager.
+
+   To show the cost of the home lab in Home Assistant, set up the service in `stacks/budgets-home-lab-cost`, as its `README.md` describes.
 
 4. Check the delegation and the records:
 
@@ -97,7 +101,7 @@ If the output has `CreateSmtpUser`, the `ses-pangolin` IAM user that Pangolin se
 - The synth stops if the settings are wrong: each DDNS name must be in the zone, the zone must be under the parent zone, the wildcard cannot be a DDNS name, and the wildcard IP address must be IPv4. The synth also validates the template against the default CloudFormation rules (`@aws-cdk/core:validateAgainstDefaultRules`). The stack has no findings now. To accept an intentional finding, acknowledge its ID with a reason: `cdk.Validations.of(scope).acknowledge({ id, reason })`.
 - `npm test` synthesizes the stacks with the feature flags in `cdk.json`, as a deploy does.
 - The app has two stacks, so name the stack in `npx cdk deploy`. `npx cdk diff` without a name compares both stacks.
-- The app tags each resource that supports tags with `project` = `home-lab`. To see the cost of the home lab in Cost Explorer, activate `project` in the Billing console under Cost allocation tags. The key shows there up to 24 hours after a deploy adds the tag, and activation takes up to 24 hours more. Cost Explorer has the tagged costs only from the activation onward. The resources got the tag on 2026-12-18, and the key is active since that day.
+- The app tags each resource that supports tags with `project` = `home-lab` (`costAllocationTag` in `lib/settings.ts`). The `home-lab` budget filters on the same tag. To see the cost of the home lab in Cost Explorer, activate `project` in the Billing console under Cost allocation tags. The key shows there up to 24 hours after a deploy adds the tag, and activation takes up to 24 hours more. Cost Explorer has the tagged costs only from the activation onward. The resources got the tag on 2026-12-18, and the key is active since that day.
 - If the first deploy of `NasDnsStack` fails, the stack stays in the `ROLLBACK_COMPLETE` state with termination protection on. Turn off termination protection, so that `npx cdk deploy` can delete the failed stack, and then deploy again:
 
   ```zsh

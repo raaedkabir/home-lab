@@ -8,6 +8,9 @@ import type { PangolinVpsStackProps } from './pangolin-vps-stack';
 // so that the account ID stays out of this public repo. Route 53 and IAM are global, so the region sets where the SES identity is
 export const env: cdk.Environment = { account: process.env.CDK_DEFAULT_ACCOUNT, region: 'ca-central-1' };
 
+// Tag on each resource of the app. Cost Explorer and the home-lab budget use it to find the costs of the home lab
+export const costAllocationTag = { key: 'project', value: 'home-lab' };
+
 // The existing raaedkabir.com zone. Each stack delegates its zone from it
 const parentZone = { hostedZoneId: 'Z08293561FBZIVPYRYPNY', zoneName: 'raaedkabir.com' };
 
@@ -19,6 +22,9 @@ export const nasDnsSettings: NasDnsStackProps = {
   wildcardIp: '192.168.18.167',
   // Names that the updater (stacks/route53-ddns) keeps on the public IP address. The stack does not create these A records
   ddnsRecordNames: ['nas.raaedkabir.com'],
+  costAllocationTag,
+  // Monthly limit of the home-lab budget, in USD
+  monthlyBudgetUsd: 5,
 };
 
 export const pangolinVpsSettings: PangolinVpsStackProps = {

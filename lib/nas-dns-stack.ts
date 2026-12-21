@@ -1,6 +1,7 @@
 import * as net from 'net';
 import * as cdk from 'aws-cdk-lib/core';
 import { Construct } from 'constructs';
+import * as budgets from 'aws-cdk-lib/aws-budgets';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as route53 from 'aws-cdk-lib/aws-route53';
 import * as ses from 'aws-cdk-lib/aws-ses';
@@ -11,6 +12,8 @@ export interface NasDnsStackProps extends cdk.StackProps {
   readonly parentZone: route53.HostedZoneAttributes;
   readonly wildcardIp: string;
   readonly ddnsRecordNames: string[];
+  readonly costAllocationTag: { readonly key: string; readonly value: string };
+  readonly monthlyBudgetUsd: number;
 }
 
 export class NasDnsStack extends cdk.Stack {
@@ -122,12 +125,36 @@ export class NasDnsStack extends cdk.Stack {
       },
     }));
 
+    // Track the cost of the home lab this month with a budget that filters on its cost allocation tag.
+    // A budget finds a user-defined tag only with the "user:" prefix on the key
+    const budgetName = 'home-lab';
+    new budgets.CfnBudget(this, 'HomeLabBudget', {
+      budget: {
+        budgetName,
+        budgetType: 'COST',
+        timeUnit: 'MONTHLY',
+        budgetLimit: { amount: props.monthlyBudgetUsd, unit: 'USD' },
+        filterExpression: {
+          tags: { key: `user:${props.costAllocationTag.key}`, values: [props.costAllocationTag.value] },
+        },
+      },
+    });
+
+    // Create the IAM user for the service that serves the spend of the budget to Home Assistant (stacks/budgets-home-lab-cost).
+    // It can only read that budget
+    const costUser = new iam.User(this, 'CostUser', { userName: 'budgets-home-lab-cost' });
+    costUser.addToPolicy(new iam.PolicyStatement({
+      actions: ['budgets:ViewBudget'],
+      resources: [this.formatArn({ service: 'budgets', region: '', resource: 'budget', resourceName: budgetName })],
+    }));
+
     // Keep the IAM users of the home lab together in one group. The group has no policies.
     // The SES console created the SMTP users that TrueNAS and Pangolin send email with, so the stack adds them by name.
     // They must exist before the deploy
     const homeLabGroup = new iam.Group(this, 'HomeLabGroup', { groupName: 'home-lab' });
     homeLabGroup.addUser(ddnsUser);
     homeLabGroup.addUser(dnsChallengeUser);
+    homeLabGroup.addUser(costUser);
     homeLabGroup.addUser(iam.User.fromUserName(this, 'TrueNasSmtpUser', 'ses-truenas'));
     homeLabGroup.addUser(iam.User.fromUserName(this, 'PangolinSmtpUser', 'ses-pangolin'));
 
@@ -146,6 +173,14 @@ export class NasDnsStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'CreateDnsChallengeAccessKeyCommand', {
       value: `aws iam create-access-key --user-name ${dnsChallengeUser.userName}`,
       description: 'Run once, and put the key in the Route 53 DNS credentials of Nginx Proxy Manager',
+    });
+    new cdk.CfnOutput(this, 'BudgetName', {
+      value: budgetName,
+      description: 'BUDGET_NAME in stacks/budgets-home-lab-cost/.env',
+    });
+    new cdk.CfnOutput(this, 'CreateCostAccessKeyCommand', {
+      value: `aws iam create-access-key --user-name ${costUser.userName}`,
+      description: 'Run once, and put the key in stacks/budgets-home-lab-cost/.env',
     });
   }
 }

@@ -4,9 +4,10 @@ Configuration for the TrueNAS home lab.
 
 ## Layout
 
-- Repo root: AWS CDK app written in TypeScript. `bin/home-lab.ts` is the entry point, and `lib/nas-dns-stack.ts` defines `NasDnsStack`. `NasDnsStack` owns the `nas.raaedkabir.com` hosted zone, its delegation record in `raaedkabir.com`, its SES identity, and the IAM users for the dynamic DNS updater and for the DNS challenges of Nginx Proxy Manager. It also owns the `home-lab` IAM group, which has each IAM user of the home lab and no policies. The SES console made the SMTP users `ses-truenas` and `ses-pangolin`, so the stack adds them to the group by name. `lib/pangolin-vps-stack.ts` defines `PangolinVpsStack`. It owns the `homelab.raaedkabir.com` hosted zone, its delegation record in `raaedkabir.com`, and the SES identity that Pangolin sends email from. Pangolin's SMTP user, `ses-pangolin`, comes from the SES console. The stack only checks that it exists. `lib/dns-names.ts` has the name helpers that both stacks use. The app has two stacks, so name the stack in `npx cdk deploy`.
+- Repo root: AWS CDK app written in TypeScript. `bin/home-lab.ts` is the entry point, and `lib/nas-dns-stack.ts` defines `NasDnsStack`. `NasDnsStack` owns the `nas.raaedkabir.com` hosted zone, its delegation record in `raaedkabir.com`, its SES identity, and the IAM users for the dynamic DNS updater and for the DNS challenges of Nginx Proxy Manager. It also owns the `home-lab` AWS Budget, which filters on the cost allocation tag of the app, and the `budgets-home-lab-cost` IAM user that reads it. It also owns the `home-lab` IAM group, which has each IAM user of the home lab and no policies. The SES console made the SMTP users `ses-truenas` and `ses-pangolin`, so the stack adds them to the group by name. `lib/pangolin-vps-stack.ts` defines `PangolinVpsStack`. It owns the `homelab.raaedkabir.com` hosted zone, its delegation record in `raaedkabir.com`, and the SES identity that Pangolin sends email from. Pangolin's SMTP user, `ses-pangolin`, comes from the SES console. The stack only checks that it exists. `lib/dns-names.ts` has the name helpers that both stacks use. The app has two stacks, so name the stack in `npx cdk deploy`.
 - `stacks/<name>/`: one folder per Docker Compose stack, with `compose.yaml`, `.env.example`, and the files that the stack builds.
 - `stacks/route53-ddns/`: Python updater that keeps the `nas.raaedkabir.com` A record on the public IP. Manage its Python dependencies with uv (`pyproject.toml`, `uv.lock`). `.github/workflows/route53-ddns.yml` tests it and pushes its image to GHCR (`ghcr.io/raaedkabir/route53-ddns`).
+- `stacks/budgets-home-lab-cost/`: Python service that serves the spend of the `home-lab` budget as JSON to a REST sensor in Home Assistant. Manage its Python dependencies with uv. `.github/workflows/budgets-home-lab-cost.yml` tests it and pushes its image to GHCR (`ghcr.io/raaedkabir/budgets-home-lab-cost`).
 - `pangolin-vps/`: setup of the VPS that runs Pangolin (`README.md`, `bootstrap.sh`). Keep `bootstrap.sh` to the package updates, the ufw rules, and the installer download. `.gitignore` keeps the SSH key pair (`pangolin-vps-key*`) out of git.
 
 ## AWS CDK environment (shared with other projects)
@@ -64,6 +65,7 @@ read a whole README into context or re-read a section you have already read.
 - `npx cdk synth` — synthesize the CloudFormation template.
 - `npx cdk diff` — compare against the deployed stack. It creates a temporary change set in the account.
 - `uv run pytest` in `stacks/route53-ddns` — run the updater's tests.
+- `uv run pytest` in `stacks/budgets-home-lab-cost` — run the cost service's tests.
 - `pre-commit run --all-files` — check all files against `.editorconfig`.
 
 ## Working style
