@@ -1,6 +1,6 @@
 # Architecture diagram
 
-The diagram in the main `README.md` shows the whole home lab: the AWS resources of the two CDK stacks, the Pangolin VPS, HomeNAS, and the GitHub repos and image registry. It is not limited to the contents of this repo.
+The diagram in the main `README.md` shows the whole home lab: the AWS resources of the two CDK stacks, the Pangolin VPS, HomeNAS, the repos on Gitea and GitHub, and the image registry. It is not limited to the contents of this repo.
 
 | File | What it is |
 | --- | --- |
@@ -43,7 +43,8 @@ The file is plain SVG. Positions are in px, in a 1280 × 1108 area (`viewBox="-2
 | `AWS Cloud`, `Region`, `PangolinVpsStack`, `NasDnsStack` | The AWS part |
 | `Tunnel`, `Home arrows to AWS` | Labels of the arrows between the sections |
 | `HomeNAS` | The services on the NAS |
-| `GitHub` | The repos, GitHub Actions, and GHCR |
+| `Gitea` | The `home-lab-stacks` repo |
+| `GitHub` | The `home-lab` repo, GitHub Actions, and GHCR |
 | `Legend` | The key under the diagram |
 | `Arrows, drawn last so they sit on top` | All arrows |
 
@@ -53,7 +54,7 @@ Use these classes:
 
 | Class | Use |
 | --- | --- |
-| `zone` | Border of a section (RackNerd VPS, HomeNAS, GitHub) |
+| `zone` | Border of a section (RackNerd VPS, HomeNAS, Gitea, GitHub) |
 | `box` | A card in a section |
 | `ext` | Dashed border: something outside the home lab, for example the shared `raaedkabir.com` zone |
 | `awc`, `awr`, `aws` | AWS Cloud, Region, and stack borders, in the colour of their icons |
@@ -71,6 +72,8 @@ Use these classes:
 - Make cards that are stacked in one column the same width, as in the RackNerd VPS section.
 - Draw the AWS part in the style of the AWS architecture diagrams. Use the official icons, all at 32 × 32 px. Put the AWS Cloud, Region, and stack icons in the top-left corner of their border.
 - Leave 12 px on every side of each stack border: below the Region icon, beside and above the Region border, and between the two stacks.
+- Put the Gitea and GitHub logos to the left of their section titles. Make both logos 20 px tall, with their tops and bottoms aligned.
+- Keep arrows clear of the section titles.
 
 ### Icons
 
@@ -85,8 +88,12 @@ The icons are `<symbol>` elements in `<defs>`. Show one with `<use href="#ID" x=
 | `i-ses` | Amazon Simple Email Service |
 | `i-user` | AWS Identity and Access Management |
 | `i-phone` | Mobile client resource |
+| `i-gitea` | Gitea logo |
+| `i-github` | GitHub mark |
 
-All icons are from the [AWS Architecture Icons](https://aws.amazon.com/architecture/icons/). To add an icon:
+The Gitea logo is `assets/logo.svg` from the [Gitea repo](https://github.com/go-gitea/gitea). The GitHub mark is `mark-github-24.svg` from [Primer Octicons](https://github.com/primer/octicons). The `viewBox` of each is cut to the edges of the logo, so that `height="20"` makes the logo itself 20 px tall.
+
+The other icons are from the [AWS Architecture Icons](https://aws.amazon.com/architecture/icons/). To add an AWS icon:
 
 1. Download the icon package from that page. Use the 64 px SVG of a service, the 32 px SVG of a group, or the 48 px SVG of a resource.
 2. Copy the `<path>` elements of the icon into a new `<symbol>` with the same `viewBox` as the icon file.
