@@ -41,7 +41,7 @@ Newt runs on TrueNAS and connects to Pangolin through a WireGuard tunnel, and Pa
    ```
 
    - Installation directory: `/opt/pangolin`. Create it: yes
-   - Enterprise version: yes. It is free for personal use
+   - Enterprise version: yes. It is free for personal use, but its features stay locked until you activate a license key (step 8)
    - PostgreSQL: no
    - Base domain: `homelab.raaedkabir.com`
    - Dashboard domain: `pangolin.homelab.raaedkabir.com` (the default)
@@ -62,6 +62,14 @@ Newt runs on TrueNAS and connects to Pangolin through a WireGuard tunnel, and Pa
 6. Open `https://pangolin.homelab.raaedkabir.com/auth/initial-setup` and create the admin account with the setup token from the installer output (also in `docker compose logs pangolin`, run in `/opt/pangolin`). The Let's Encrypt certificate can take a few minutes to be issued.
 
 7. In the dashboard, create a Newt site and run Newt on TrueNAS as a custom app using the Docker Compose snippet the dashboard shows. Then add a resource for each TrueNAS service that you want to expose.
+
+8. To unlock the Enterprise features, get a free personal-use license key and activate it:
+
+   1. Sign up at [app.pangolin.net](https://app.pangolin.net), and create an organization when it asks.
+   2. Open Licenses, click Get License Key, select Personal Use, and fill in the form. You get the key immediately.
+   3. Open Server Admin > License on your server (`https://pangolin.homelab.raaedkabir.com/admin/license`), and paste the key. The key is tied to the host ID of this server.
+
+   Without a key, Pangolin has only the Community Edition features. A personal-use key allows 25 users and 25 sites. It adds a "Personal Use Only" watermark to the dashboard, the resource login pages, and the clients, and you cannot hide it.
 
 ## Integration API for Homepage
 
