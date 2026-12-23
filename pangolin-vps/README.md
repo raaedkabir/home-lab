@@ -122,6 +122,78 @@ The [Homepage Pangolin widget](https://gethomepage.dev/widgets/services/pangolin
      org: <org-id>
    ```
 
+## Update Pangolin
+
+Each container runs a fixed image tag from `/opt/pangolin/docker-compose.yml`. Pangolin's [update guide](https://docs.pangolin.net/self-host/how-to-update) has the full procedure.
+
+### Check for updates
+
+1. In this folder, show the versions that the VPS runs:
+
+   ```zsh
+   ssh -i pangolin-vps-key root@<vps-ip> grep image: /opt/pangolin/docker-compose.yml
+   ```
+
+2. Show the latest stable releases, or open [Pangolin releases](https://github.com/fosrl/pangolin/releases). Do not install pre-releases (`-rc`):
+
+   ```zsh
+   gh release list -R fosrl/pangolin --exclude-pre-releases --limit 10
+   ```
+
+3. Read the "How to Update" part of the notes of each release after yours. It tells you which versions of Traefik, Badger, Newt, and the Pangolin CLI the release needs, and which steps you must do yourself. Gerbil, Traefik, and Badger have their own releases: [Gerbil](https://github.com/fosrl/gerbil/releases), [Traefik](https://github.com/traefik/traefik/releases), and [Badger](https://github.com/fosrl/badger/releases).
+
+### Upgrade
+
+Pangolin's guide recommends that you go up one version at a time. Install the latest release of each minor version between yours and the newest one. For example, from 1.24.0, install 1.25.3, 1.26.0, 1.27.2, and then 1.28.3. Keep the Enterprise suffix in the tag: from 1.27.2 the tag is `<version>-ee`, and before that it is `ee-<version>`.
+
+1. SSH in, and download the image of each version while Pangolin still runs. This makes the downtime shorter:
+
+   ```zsh
+   ssh -i pangolin-vps-key root@<vps-ip>
+   cd /opt/pangolin
+   for t in ee-1.25.3 ee-1.26.0 1.27.2-ee 1.28.3-ee; do docker pull docker.io/fosrl/pangolin:$t; done
+   ```
+
+2. Stop the stack and back up the install folder. The migrations change the database, and you cannot easily downgrade without this backup:
+
+   ```zsh
+   docker compose down
+   cp -a /opt/pangolin "/opt/pangolin-backup-$(date +%Y%m%d)"
+   ```
+
+3. For each version, change the `pangolin` image tag in `docker-compose.yml`, and start only Pangolin. It runs the migrations of that version:
+
+   ```zsh
+   nano docker-compose.yml
+   docker compose up -d pangolin
+   docker compose logs pangolin | grep -i migration
+   ```
+
+   Wait until `docker compose ps` shows `healthy` and the log shows `All migrations completed successfully`. Then do the next version. If the release notes tell you to update Badger yourself, change `version` under `experimental.plugins.badger` in `config/traefik/traefik_config.yml`.
+
+4. After the last version, start the full stack and look at the logs:
+
+   ```zsh
+   docker compose up -d
+   docker compose logs -f
+   ```
+
+   Make sure that Traefik shows `Plugins loaded`, that the TrueNAS site is online in the dashboard, and that a resource opens.
+
+5. When the new version works, delete the images that no container uses:
+
+   ```zsh
+   docker image prune -a
+   ```
+
+If a migration fails, put the backup back and start the old version:
+
+```zsh
+docker compose down
+cd /opt && rm -rf pangolin && cp -a pangolin-backup-<date> pangolin
+cd /opt/pangolin && docker compose up -d
+```
+
 ## Notes
 
 - Docker opens the ports that it publishes, even if ufw blocks them. To see the ports that Pangolin publishes, run `docker port gerbil`.
