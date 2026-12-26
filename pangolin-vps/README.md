@@ -195,6 +195,8 @@ Each container runs a fixed image tag from `/opt/pangolin/docker-compose.yml`. P
 
 ### Check for updates
 
+To get a notification for each release, open the [Pangolin repository](https://github.com/fosrl/pangolin) on GitHub, open Watch > Custom, and select Releases.
+
 1. In this folder, show the versions that the VPS runs:
 
    ```zsh
@@ -207,7 +209,9 @@ Each container runs a fixed image tag from `/opt/pangolin/docker-compose.yml`. P
    gh release list -R fosrl/pangolin --exclude-pre-releases --limit 10
    ```
 
-3. Read the "How to Update" part of the notes of each release after yours. It tells you which versions of Traefik, Badger, Newt, and the Pangolin CLI the release needs, and which steps you must do yourself. Gerbil, Traefik, and Badger have their own releases: [Gerbil](https://github.com/fosrl/gerbil/releases), [Traefik](https://github.com/traefik/traefik/releases), and [Badger](https://github.com/fosrl/badger/releases).
+3. Check the [security advisories](https://github.com/fosrl/pangolin/security/advisories) for vulnerabilities that the releases after yours fix. The release notes do not always mention them. If a release fixes a high or critical vulnerability, update right away.
+
+4. Read the "How to Update" part of the notes of each release after yours. It tells you which versions of Traefik, Badger, Newt, and the Pangolin CLI the release needs, and which steps you must do yourself. Gerbil, Traefik, and Badger have their own releases: [Gerbil](https://github.com/fosrl/gerbil/releases), [Traefik](https://github.com/traefik/traefik/releases), and [Badger](https://github.com/fosrl/badger/releases).
 
 ### Upgrade
 
