@@ -130,6 +130,65 @@ The [Homepage Pangolin widget](https://gethomepage.dev/widgets/services/pangolin
      org: <org-id>
    ```
 
+## Monitor the VPS with Beszel
+
+The [Beszel](https://beszel.dev) hub runs on TrueNAS at `https://beszel.nas.raaedkabir.com`, which only the LAN can reach. An agent on the VPS connects out to the hub through Pangolin, so no port opens on the VPS or at home.
+
+Install the agent as a binary, not with Docker. Only the binary agent shows pending package updates and the logs of systemd services.
+
+1. In the Pangolin dashboard, create a public resource for the hub:
+
+   - Type: HTTP(S)
+   - Domain: `beszel.homelab.raaedkabir.com`
+   - Target: the TrueNAS site, `http`, `beszel`, port `8090`, with an HTTP health check on `/api/health`
+   - Authentication: keep Platform SSO on
+   - Access Rules: turn on Enable Rules, and add a rule with the action Bypass Auth, the match type Path, and the value `/api/beszel/agent-connect`
+
+   The agent cannot log in to Pangolin, so the rule lets it through on this one path. The hub checks the agent's token there. All other paths need the Pangolin login.
+
+2. In Beszel, click Add System and open the Binary tab. Enter the name `Pangolin VPS` and the IP address of the VPS. Click Copy Linux command, and then click Add System.
+
+3. SSH in and run the copied command, but change the URL at the end to `https://beszel.homelab.raaedkabir.com`. The copied command has the LAN address of the hub, which the VPS cannot reach.
+
+   When the script asks about automatic daily updates, answer `n`. The agent can control Docker, so update it by hand. Do not open port 45876 in ufw, because the agent connects out to the hub.
+
+4. Make sure that the agent connects. The log must show `WebSocket connected`, and Beszel must show the VPS as up:
+
+   ```zsh
+   journalctl -u beszel-agent -n 20
+   ```
+
+   If the log shows `connection timed out` for a LAN address, the agent still has the LAN address of the hub. Change it and restart the agent:
+
+   ```zsh
+   sed -i 's|beszel.nas.raaedkabir.com|beszel.homelab.raaedkabir.com|' /etc/systemd/system/beszel-agent.service
+   systemctl daemon-reload
+   systemctl restart beszel-agent
+   ```
+
+5. In Beszel, click the Network Monitors icon in the top bar. Do not use the page of a system, because Add Monitor there adds the monitor to that system only. Add these monitors, and select the system for each one:
+
+   | System       | Protocol | Target                                    |
+   | ------------ | -------- | ----------------------------------------- |
+   | HomeNAS      | HTTP     | `https://pangolin.homelab.raaedkabir.com` |
+   | HomeNAS      | ICMP     | `<vps-ip>`                                |
+   | Pangolin VPS | ICMP     | `1.1.1.1`                                 |
+
+   The agent connects through Pangolin, so Beszel also shows the VPS as down when only Pangolin is down. The HomeNAS monitors show the difference: if the HTTP monitor fails but the ICMP monitor works, the VPS runs and the problem is in Pangolin.
+
+6. Click the bell icon of each system to set its alerts:
+
+   - Pangolin VPS: turn on Status, CPU Usage, CPU I/O Wait, CPU Steal Time, Memory Usage, Disk Usage, Network Monitor Loss, Container Health, and Failed Services
+   - HomeNAS: turn on Network Monitor Loss and Certificate Expiration, which apply to all monitors of the system
+
+The VPS is a virtual machine, so it has no temperature, fan, S.M.A.R.T., or GPU data.
+
+After you update the hub, update the agent too:
+
+```zsh
+ssh -i pangolin-vps-key root@<vps-ip> /opt/beszel-agent/beszel-agent update
+```
+
 ## Update Pangolin
 
 Each container runs a fixed image tag from `/opt/pangolin/docker-compose.yml`. Pangolin's [update guide](https://docs.pangolin.net/self-host/how-to-update) has the full procedure.
