@@ -7,12 +7,13 @@ apt update
 apt upgrade -y
 apt autoremove -y
 
-# Allow only the ports that Pangolin needs
+# Allow only the ports that Pangolin and addy.io need
 ufw allow 22/tcp comment 'SSH'
 ufw allow 80/tcp comment 'HTTP'
 ufw allow 443/tcp comment 'HTTPS'
 ufw allow 51820/udp comment 'Pangolin site tunnels'
 ufw allow 21820/udp comment 'Pangolin client tunnels'
+ufw allow 25/tcp comment 'addy.io incoming mail'
 ufw --force enable
 ufw status verbose
 

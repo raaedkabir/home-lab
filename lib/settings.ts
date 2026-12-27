@@ -33,4 +33,6 @@ export const pangolinVpsSettings: PangolinVpsStackProps = {
   parentZone,
   // Public IPv4 address of the VPS that runs Pangolin
   vpsIp: '172.245.123.11',
+  // Domain of the email masks from addy.io, which also runs on the VPS
+  maskDomain: 'mask.raaedkabir.com',
 };

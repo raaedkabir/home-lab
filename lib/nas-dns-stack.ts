@@ -149,7 +149,7 @@ export class NasDnsStack extends cdk.Stack {
     }));
 
     // Keep the IAM users of the home lab together in one group. The group has no policies.
-    // The SES console created the SMTP users that TrueNAS and Pangolin send email with, so the stack adds them by name.
+    // The SES console created the SMTP users that TrueNAS, Pangolin, and addy.io send email with, so the stack adds them by name.
     // They must exist before the deploy
     const homeLabGroup = new iam.Group(this, 'HomeLabGroup', { groupName: 'home-lab' });
     homeLabGroup.addUser(ddnsUser);
@@ -157,6 +157,7 @@ export class NasDnsStack extends cdk.Stack {
     homeLabGroup.addUser(costUser);
     homeLabGroup.addUser(iam.User.fromUserName(this, 'TrueNasSmtpUser', 'ses-truenas'));
     homeLabGroup.addUser(iam.User.fromUserName(this, 'PangolinSmtpUser', 'ses-pangolin'));
+    homeLabGroup.addUser(iam.User.fromUserName(this, 'AddySmtpUser', 'ses-addy'));
 
     new cdk.CfnOutput(this, 'HostedZoneId', {
       value: zone.hostedZoneId,

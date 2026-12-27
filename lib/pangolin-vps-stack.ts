@@ -4,12 +4,13 @@ import * as cxschema from 'aws-cdk-lib/cloud-assembly-schema';
 import { Construct } from 'constructs';
 import * as route53 from 'aws-cdk-lib/aws-route53';
 import * as ses from 'aws-cdk-lib/aws-ses';
-import { normalizeName } from './dns-names';
+import { isInZone, normalizeName } from './dns-names';
 
 export interface PangolinVpsStackProps extends cdk.StackProps {
   readonly zoneName: string;
   readonly parentZone: route53.HostedZoneAttributes;
   readonly vpsIp: string;
+  readonly maskDomain: string;
 }
 
 export class PangolinVpsStack extends cdk.Stack {
@@ -18,6 +19,7 @@ export class PangolinVpsStack extends cdk.Stack {
 
     const zoneName = normalizeName(props.zoneName);
     const parentZoneName = normalizeName(props.parentZone.zoneName);
+    const maskDomain = normalizeName(props.maskDomain);
 
     // Stop the synth if the settings would create records in the wrong place
     if (!zoneName.endsWith(`.${parentZoneName}`)) {
@@ -25,6 +27,9 @@ export class PangolinVpsStack extends cdk.Stack {
     }
     if (!net.isIPv4(props.vpsIp)) {
       throw new Error(`vpsIp ${props.vpsIp} is not an IPv4 address`);
+    }
+    if (!maskDomain.endsWith(`.${parentZoneName}`) || isInZone(maskDomain, zoneName)) {
+      throw new Error(`maskDomain ${maskDomain} must be under the parent zone ${parentZoneName}, and not in ${zoneName}`);
     }
 
     // Create the new hosted zone
@@ -70,6 +75,36 @@ export class PangolinVpsStack extends cdk.Stack {
     new route53.TxtRecord(this, 'DmarcRecord', {
       zone,
       recordName: '_dmarc',
+      values: ['v=DMARC1; p=none;'],
+    });
+
+    // Verify the domain of the email masks in SES so that addy.io can send email from it
+    // Its records are in the parent zone, so the stack must add the DKIM records itself
+    const maskIdentity = new ses.EmailIdentity(this, 'MaskEmailIdentity', {
+      identity: ses.Identity.domain(maskDomain),
+      dkimIdentity: ses.DkimIdentity.easyDkim(ses.EasyDkimSigningKeyLength.RSA_2048_BIT),
+    });
+    maskIdentity.dkimRecords.forEach((record, i) => {
+      new route53.CnameRecord(this, `MaskDkimRecord${i + 1}`, {
+        zone: parentZone,
+        // The name is already complete. Without the final dot, CDK adds the zone name to it again
+        recordName: `${record.name}.`,
+        domainName: record.value,
+      });
+    });
+
+    // Send the email for the masks to addy.io on the VPS
+    // The wildcard record above has the address of the mail host
+    new route53.MxRecord(this, 'MaskMxRecord', {
+      zone: parentZone,
+      recordName: maskDomain,
+      values: [{ hostName: `addy.${zoneName}`, priority: 10 }],
+    });
+
+    // Add the DMARC record that the SES console recommends
+    new route53.TxtRecord(this, 'MaskDmarcRecord', {
+      zone: parentZone,
+      recordName: `_dmarc.${maskDomain}`,
       values: ['v=DMARC1; p=none;'],
     });
 

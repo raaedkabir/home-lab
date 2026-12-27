@@ -5,7 +5,7 @@ Configuration for the TrueNAS home lab. `nas.raaedkabir.com` points to the publi
 This CDK app creates the AWS resources for the home lab. It has two stacks:
 
 - `NasDnsStack` manages the `nas.raaedkabir.com` hosted zone and the Amazon SES identity for that domain. The updater in `stacks/route53-ddns` keeps the `nas.raaedkabir.com` A record on the public IPv4 address of the home network (see `stacks/route53-ddns/README.md`)
-- `PangolinVpsStack` manages the `homelab.raaedkabir.com` hosted zone and the SES identity that Pangolin sends email from. `pangolin-vps/README.md` describes how to set up the VPS
+- `PangolinVpsStack` manages the `homelab.raaedkabir.com` hosted zone and the SES identity that Pangolin sends email from. It also manages the SES identity and the DNS records of `mask.raaedkabir.com`, the domain of the email masks from addy.io. `pangolin-vps/README.md` describes how to set up the VPS
 
 The settings (region, names, and IP addresses) are in `lib/settings.ts`. The app and the tests read them from there. The app deploys to the account of your AWS credentials, so that the account ID is not in the repo.
 
@@ -29,7 +29,7 @@ To change the diagram, see `docs/architecture/README.md`.
 - IAM user `route53-nginx-proxy-manager` for Nginx Proxy Manager. It can get Let's Encrypt certificates with DNS challenges: it can find the zone, and UPSERT and DELETE only the TXT records at `_acme-challenge.*` in it
 - AWS Budget `home-lab`, with the monthly limit `monthlyBudgetUsd` from `lib/settings.ts`. It has only the costs of resources with the cost allocation tag `project` = `home-lab`, and it sends no alerts
 - IAM user `budgets-home-lab-cost` for the home lab cost service (`stacks/budgets-home-lab-cost`), which shows the spend of the budget in Home Assistant. It can only read the `home-lab` budget
-- IAM group `home-lab` with the IAM users of the home lab: `route53-ddns`, `route53-nginx-proxy-manager`, `budgets-home-lab-cost`, and the SMTP users `ses-truenas` and `ses-pangolin`. The group has no policies. The SES console creates the SMTP users, so the stack only adds them to the group
+- IAM group `home-lab` with the IAM users of the home lab: `route53-ddns`, `route53-nginx-proxy-manager`, `budgets-home-lab-cost`, and the SMTP users `ses-truenas`, `ses-pangolin`, and `ses-addy`. The group has no policies. The SES console creates the SMTP users, so the stack only adds them to the group
 - Termination protection on the stack
 
 The stack does not create the `nas.raaedkabir.com` A record. The updater creates and owns it, so that a deploy cannot set an old IP address.
@@ -38,7 +38,7 @@ The stack does not create the `nas.raaedkabir.com` A record. The updater creates
 
 Run the commands in this folder, except where a step says something different.
 
-The stack adds the SMTP users `ses-truenas` (TrueNAS email) and `ses-pangolin` (Pangolin email) to the `home-lab` group, so they must exist before the deploy. To create a missing one, open the SES console in ca-central-1, choose SMTP settings, select IAM SMTP credentials, and enter the user name. Keep its SMTP username and password.
+The stack adds the SMTP users `ses-truenas` (TrueNAS email), `ses-pangolin` (Pangolin email), and `ses-addy` (addy.io email) to the `home-lab` group, so they must exist before the deploy. To create a missing one, open the SES console in ca-central-1, choose SMTP settings, select IAM SMTP credentials, and enter the user name. Keep its SMTP username and password.
 
 1. Make sure that the AWS CLI uses the home lab account. Then install the dependencies and compare the stack with what is deployed:
 
@@ -79,6 +79,7 @@ The stack adds the SMTP users `ses-truenas` (TrueNAS email) and `ses-pangolin` (
 
 - Route 53 hosted zone for `homelab.raaedkabir.com`. The `raaedkabir.com` zone delegates to it with an NS record that the stack owns, and its `homelab` and `*.homelab` A records point to the VPS IP address (`vpsIp` in `lib/settings.ts`)
 - SES domain identity for `homelab.raaedkabir.com` in ca-central-1, with Easy DKIM (2048-bit keys), so that Pangolin can send email from that domain. Its three DKIM records and a DMARC record are in the hosted zone
+- SES domain identity for `mask.raaedkabir.com` (`maskDomain` in `lib/settings.ts`) in ca-central-1, with Easy DKIM (2048-bit keys), so that addy.io can forward email from the masks. Its three DKIM records, a DMARC record, and the MX record that sends its email to the VPS are in the `raaedkabir.com` zone
 - Termination protection on the stack
 
 ## Deploy PangolinVpsStack
@@ -98,7 +99,7 @@ If the output has `CreateSmtpUser`, the `ses-pangolin` IAM user that Pangolin se
 - If an SCP or IAM policy denies requests outside ca-central-1 with `aws:RequestedRegion`, it must exempt `route53:*`. Route 53 is global, and its API calls count as us-east-1. IAM calls also count as us-east-1, so the deploy and `aws iam create-access-key` also need `iam:*` exempted.
 - The SES console created `ses-truenas` as `HomeLab`. It was renamed with `aws iam update-user --user-name HomeLab --new-user-name ses-truenas`. A rename keeps the access key, so the SMTP username and password in TrueNAS still work.
 - To add a dynamic name, add it to `ddnsRecordNames` in `lib/settings.ts` and deploy. Then add it to `RECORD_NAMES` in the `.env` file of the updater. The IAM policy refuses names that are not in `ddnsRecordNames`.
-- The synth stops if the settings are wrong: each DDNS name must be in the zone, the zone must be under the parent zone, the wildcard cannot be a DDNS name, and the wildcard IP address must be IPv4. The synth also validates the template against the default CloudFormation rules (`@aws-cdk/core:validateAgainstDefaultRules`). The stack has no findings now. To accept an intentional finding, acknowledge its ID with a reason: `cdk.Validations.of(scope).acknowledge({ id, reason })`.
+- The synth stops if the settings are wrong: each DDNS name must be in the zone, the zone must be under the parent zone, the wildcard cannot be a DDNS name, the wildcard IP address must be IPv4, and the mask domain must be under the parent zone but not in the `homelab.raaedkabir.com` zone. The synth also validates the template against the default CloudFormation rules (`@aws-cdk/core:validateAgainstDefaultRules`). The stack has no findings now. To accept an intentional finding, acknowledge its ID with a reason: `cdk.Validations.of(scope).acknowledge({ id, reason })`.
 - `npm test` synthesizes the stacks with the feature flags in `cdk.json`, as a deploy does.
 - The app has two stacks, so name the stack in `npx cdk deploy`. `npx cdk diff` without a name compares both stacks.
 - The app tags each resource that supports tags with `project` = `home-lab` (`costAllocationTag` in `lib/settings.ts`). The `home-lab` budget filters on the same tag. To see the cost of the home lab in Cost Explorer, activate `project` in the Billing console under Cost allocation tags. The key shows there up to 24 hours after a deploy adds the tag, and activation takes up to 24 hours more. Cost Explorer has the tagged costs only from the activation onward. The resources got the tag on 2026-12-18, and the key is active since that day.
@@ -111,4 +112,4 @@ If the output has `CreateSmtpUser`, the `ses-pangolin` IAM user that Pangolin se
 
 - If `NasDnsStack` creates the zone again, for example after you delete the stack, the zone gets a new ID. Set `HOSTED_ZONE_ID` in the `.env` file of the updater to the new `HostedZoneId` output, and change anything else that uses the old ID.
 - To delete `NasDnsStack`, first turn off termination protection, delete the access keys of `route53-ddns` and `route53-nginx-proxy-manager`, and delete the A records that the updater created. CloudFormation did not create these, and they stop the deletion of the user and the zone.
-- To delete `PangolinVpsStack`, first turn off termination protection with `aws cloudformation update-termination-protection --no-enable-termination-protection --stack-name PangolinVpsStack --region ca-central-1`. Then `npx cdk destroy PangolinVpsStack` deletes the hosted zone, its DNS records, and the SES identity. It does not change the VPS or the `ses-pangolin` IAM user.
+- To delete `PangolinVpsStack`, first turn off termination protection with `aws cloudformation update-termination-protection --no-enable-termination-protection --stack-name PangolinVpsStack --region ca-central-1`. Then `npx cdk destroy PangolinVpsStack` deletes the hosted zone, the DNS records, and the two SES identities, so the email masks stop working too. It does not change the VPS or the IAM users `ses-pangolin` and `ses-addy`.

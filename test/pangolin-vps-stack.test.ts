@@ -8,7 +8,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as cdk from 'aws-cdk-lib/core';
-import { Template } from 'aws-cdk-lib/assertions';
+import { Match, Template } from 'aws-cdk-lib/assertions';
 import { PangolinVpsStack, PangolinVpsStackProps } from '../lib/pangolin-vps-stack';
 import { pangolinVpsSettings } from '../lib/settings';
 
@@ -23,7 +23,11 @@ const zones = template.findResources('AWS::Route53::HostedZone');
 const [zoneId] = Object.keys(zones);
 const zoneName = zones[zoneId].Properties.Name;
 
-const [identityId] = Object.keys(template.findResources('AWS::SES::EmailIdentity'));
+const parentZoneId = pangolinVpsSettings.parentZone.hostedZoneId;
+
+const findIdentity = (domain: string) => Object.keys(template.findResources('AWS::SES::EmailIdentity', {
+  Properties: { EmailIdentity: domain },
+}))[0];
 
 test('DNS records point at the VPS', () => {
   for (const name of [zoneName, `*.${zoneName}`]) {
@@ -40,12 +44,13 @@ test('Parent zone delegates to the new hosted zone', () => {
   template.hasResourceProperties('AWS::Route53::RecordSet', {
     Name: zoneName,
     Type: 'NS',
-    HostedZoneId: pangolinVpsSettings.parentZone.hostedZoneId,
+    HostedZoneId: parentZoneId,
     ResourceRecords: { 'Fn::GetAtt': [zoneId, 'NameServers'] },
   });
 });
 
 test('SES verifies the domain with DKIM records in the hosted zone', () => {
+  const identityId = findIdentity(pangolinVpsSettings.zoneName);
   for (const n of [1, 2, 3]) {
     template.hasResourceProperties('AWS::Route53::RecordSet', {
       Name: { 'Fn::GetAtt': [identityId, `DkimDNSTokenName${n}`] },
@@ -56,6 +61,29 @@ test('SES verifies the domain with DKIM records in the hosted zone', () => {
   }
 });
 
+test('SES verifies the mask domain with DKIM records in the parent zone', () => {
+  const identityId = findIdentity(pangolinVpsSettings.maskDomain);
+  for (const n of [1, 2, 3]) {
+    template.hasResourceProperties('AWS::Route53::RecordSet', {
+      // SES gives the full name, so only the final dot can follow it
+      Name: { 'Fn::Join': ['', [{ 'Fn::GetAtt': [identityId, `DkimDNSTokenName${n}`] }, '.']] },
+      Type: 'CNAME',
+      HostedZoneId: parentZoneId,
+      ResourceRecords: [{ 'Fn::GetAtt': [identityId, `DkimDNSTokenValue${n}`] }],
+    });
+  }
+});
+
+test('Email for the masks goes to a name that points at the VPS', () => {
+  const vpsNames = pangolinVpsSettings.zoneName.replace(/\./g, '\\.');
+  template.hasResourceProperties('AWS::Route53::RecordSet', {
+    Name: `${pangolinVpsSettings.maskDomain}.`,
+    Type: 'MX',
+    HostedZoneId: parentZoneId,
+    ResourceRecords: [Match.stringLikeRegexp(`^\\d+ ([^ ]+\\.)?${vpsNames}$`)],
+  });
+});
+
 test('Bootstrap script is valid bash', () => {
   execFileSync('bash', ['-n', path.join(__dirname, '..', 'pangolin-vps', 'bootstrap.sh')]);
 });
@@ -63,6 +91,8 @@ test('Bootstrap script is valid bash', () => {
 test.each<[string, Partial<PangolinVpsStackProps>, RegExp]>([
   ['a zone outside the parent zone', { zoneName: `not${pangolinVpsSettings.parentZone.zoneName}` }, /is not under the parent zone/],
   ['a VPS IP that is not IPv4', { vpsIp: 'fd00::1' }, /is not an IPv4 address/],
+  ['a mask domain outside the parent zone', { maskDomain: `not${pangolinVpsSettings.parentZone.zoneName}` }, /must be under the parent zone/],
+  ['a mask domain in the delegated zone', { maskDomain: `mask.${pangolinVpsSettings.zoneName}` }, /must be under the parent zone/],
 ])('Synth rejects %s', (_, settings, error) => {
   expect(() => createStack({ ...pangolinVpsSettings, ...settings })).toThrow(error);
 });

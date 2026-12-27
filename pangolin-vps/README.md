@@ -1,6 +1,6 @@
 # Pangolin VPS
 
-`PangolinVpsStack`, in the CDK app in the repo root, creates the DNS records and the Amazon SES setup for [Pangolin](https://github.com/fosrl/pangolin), which runs on a RackNerd VPS so the TrueNAS home server can be reached at `*.homelab.raaedkabir.com` without opening any ports at home.
+`PangolinVpsStack`, in the CDK app in the repo root, creates the DNS records and the Amazon SES setup for [Pangolin](https://github.com/fosrl/pangolin), which runs on a RackNerd VPS so the TrueNAS home server can be reached at `*.homelab.raaedkabir.com` without opening any ports at home. The VPS also runs [addy.io](#email-masks-with-addyio), which makes email masks for Vaultwarden.
 
 Newt runs on TrueNAS and connects to Pangolin through a WireGuard tunnel, and Pangolin proxies requests back through that tunnel.
 
@@ -9,7 +9,7 @@ Newt runs on TrueNAS and connects to Pangolin through a WireGuard tunnel, and Pa
 `bootstrap.sh` prepares a new Ubuntu 24.04 VPS:
 
 - The installed packages are up to date, and packages that are no longer needed are removed
-- The ufw firewall allows SSH (22/tcp), HTTP/HTTPS (80, 443/tcp), WireGuard for sites (51820/udp) and clients (21820/udp), and ping. The script shows the firewall status when it is done
+- The ufw firewall allows SSH (22/tcp), HTTP/HTTPS (80, 443/tcp), WireGuard for sites (51820/udp) and clients (21820/udp), incoming mail for addy.io (25/tcp), and ping. The script shows the firewall status when it is done
 - The latest Pangolin installer in `/root/installer`
 
 ## Deployment steps
@@ -181,6 +181,193 @@ After you update the hub, update the agent too:
 ssh -i pangolin-vps-key root@<vps-ip> /opt/beszel-agent/beszel-agent update
 ```
 
+## Email masks with addy.io
+
+[addy.io](https://addy.io) gives Vaultwarden email masks. A mask is an address in `mask.raaedkabir.com` that forwards email to your mailbox. You can also reply from it, so that your own address stays hidden. The Bitwarden apps create the masks through the addy.io API.
+
+addy.io runs on the VPS in `/opt/addy`, because the VPS has a fixed IP address and can receive email on port 25. It sends email through Amazon SES. Its web page and its mail host are both `addy.homelab.raaedkabir.com`. The wildcard A record already points this name to the VPS.
+
+1. In the SES console in ca-central-1, create the SMTP user `ses-addy`: choose SMTP settings, select IAM SMTP credentials, and enter the user name. Keep its SMTP username and password.
+
+2. Deploy both stacks, as the root `README.md` describes. `PangolinVpsStack` has the SES identity of `mask.raaedkabir.com`, and its DKIM, DMARC, and MX records. `NasDnsStack` adds `ses-addy` to the `home-lab` group.
+
+   SES usually verifies the domain in a few minutes. Check it on your computer. The output must be `true` and `"SUCCESS"`:
+
+   ```zsh
+   aws sesv2 get-email-identity --email-identity mask.raaedkabir.com --region ca-central-1 \
+     --query '[VerifiedForSendingStatus, DkimAttributes.Status]'
+   ```
+
+3. SSH in and create the folder:
+
+   ```zsh
+   ssh -i pangolin-vps-key root@<vps-ip>
+   mkdir /opt/addy && cd /opt/addy
+   ```
+
+   Create `compose.yaml` in it:
+
+   ```yaml
+   # The memory limits add up to less than the VPS has free, so that addy.io runs out of memory before Pangolin does
+   services:
+     db:
+       image: mariadb:12
+       container_name: addy-db
+       restart: unless-stopped
+       mem_limit: 192m
+       command: ["mariadbd", "--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+       environment:
+         MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+         MARIADB_ROOT_HOST: localhost
+         MARIADB_DATABASE: anonaddy
+         MARIADB_USER: anonaddy
+         MARIADB_PASSWORD: ${DB_PASSWORD}
+       volumes:
+         - ./db:/var/lib/mysql
+
+     redis:
+       image: redis:8-alpine
+       container_name: addy-redis
+       restart: unless-stopped
+       mem_limit: 64m
+       command: ["redis-server", "--appendonly", "yes"]
+       volumes:
+         - ./redis:/data
+
+     addy:
+       image: anonaddy/anonaddy:1.7.5
+       container_name: addy
+       restart: unless-stopped
+       mem_limit: 560m
+       depends_on:
+         - db
+         - redis
+       env_file: .env
+       # https://github.com/anonaddy/docker#environment-variables
+       environment:
+         TZ: America/Toronto
+         DB_HOST: db
+         REDIS_HOST: redis
+         APP_URL: https://addy.homelab.raaedkabir.com
+         ANONADDY_DOMAIN: mask.raaedkabir.com
+         ANONADDY_HOSTNAME: addy.homelab.raaedkabir.com
+         ANONADDY_ENABLE_REGISTRATION: "false"
+         # "0" means no admin. If this is not set, the image writes "null", and addy.io accepts mail for masks that do not exist
+         ANONADDY_ADMIN_USERNAME: "0"
+         ANONADDY_BANDWIDTH_LIMIT_ENABLED: "false"
+         ANONADDY_NEW_ALIAS_LIMIT: 100
+         POSTFIX_RELAYHOST: "[email-smtp.ca-central-1.amazonaws.com]:587"
+         POSTFIX_RELAYHOST_AUTH_ENABLE: "true"
+         POSTFIX_SMTP_TLS: encrypt
+         POSTFIX_STRIP_SENDER_HEADER: "true"
+         POSTFIX_SMTPD_TLS: may
+         POSTFIX_SMTPD_TLS_CERT_FILE: /tls/cert.pem
+         POSTFIX_SMTPD_TLS_KEY_FILE: /tls/key.pem
+         RSPAMD_ENABLE: "true"
+       volumes:
+         - ./data:/data
+         - ./tls:/tls:ro
+         # https://docs.rspamd.com/modules/dkim_signing/
+         - ./rspamd/disabled.conf:/etc/rspamd/override.d/dkim_signing.conf
+         # https://docs.rspamd.com/modules/arc/
+         - ./rspamd/disabled.conf:/etc/rspamd/override.d/arc.conf
+       ports:
+         - "25:25"
+       networks:
+         - default
+         - pangolin
+
+   networks:
+     pangolin:
+       name: pangolin_frontend
+       external: true
+   ```
+
+4. Create the other files. `disabled.conf` turns off the DKIM and ARC signatures of Rspamd, because SES signs the email and can reject email with two DKIM signatures. The certificate is for TLS on port 25, where most mail servers accept a self-signed one:
+
+   ```zsh
+   mkdir tls rspamd
+   echo 'enabled = false;' > rspamd/disabled.conf
+   openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj /CN=addy.homelab.raaedkabir.com \
+     -keyout tls/key.pem -out tls/cert.pem
+   (umask 077; {
+     echo "APP_KEY=base64:$(openssl rand -base64 32)"
+     echo "ANONADDY_SECRET=$(openssl rand -hex 32)"
+     echo "DB_PASSWORD=$(openssl rand -hex 32)"
+     echo "DB_ROOT_PASSWORD=$(openssl rand -hex 32)"
+     echo "RSPAMD_WEB_PASSWORD=$(openssl rand -hex 32)"
+     echo "POSTFIX_RELAYHOST_USERNAME="
+     echo "POSTFIX_RELAYHOST_PASSWORD="
+   } > .env)
+   nano .env
+   ```
+
+   In the last two lines of `.env`, enter the SMTP username and password of `ses-addy`.
+
+5. Start addy.io. This opens port 25 to the internet. Wait about a minute, until the log shows `daemon started`:
+
+   ```zsh
+   docker compose up -d
+   docker compose logs -f addy
+   ```
+
+   Then check it:
+
+   ```zsh
+   docker compose exec addy postconf -h smtpd_milters                       # inet:127.0.0.1:11332. Replies from masks need Rspamd
+   docker compose exec addy rspamadm configdump dkim_signing                # enabled = false
+   openssl s_client -starttls smtp -connect localhost:25 -brief </dev/null  # CONNECTION ESTABLISHED
+   free -h                                                                  # at least 150 MB available
+   docker ps                                                                # pangolin is healthy
+   ```
+
+6. Publish the web page as a resource in the Pangolin dashboard:
+
+   1. Open Sites, and create a site with the type Local. The Newt site is for TrueNAS, but addy.io runs on the VPS.
+   2. Open Public Resources, and create an HTTP(S) resource for `addy.homelab.raaedkabir.com`. Add a target with the Local site and the address `http://addy:8000`.
+   3. Keep Platform SSO on, so that the login page of addy.io is not open to the internet.
+   4. Open the Access Rules tab of the resource, turn on Enable Rules, and add two rules with the action Bypass Auth and the match type Path:
+
+      | Value            | What uses it                                                                                |
+      | ---------------- | ------------------------------------------------------------------------------------------- |
+      | `/api/v1/*`      | The Bitwarden apps. addy.io checks their API key                                            |
+      | `/*-one-click/*` | The Unsubscribe button of your email provider. addy.io checks the signature in each request |
+
+   Check it on your computer. addy.io must answer the first request, and Pangolin the second:
+
+   ```zsh
+   curl https://addy.homelab.raaedkabir.com/api/v1/aliases -H 'Accept: application/json'  # {"message":"Unauthenticated."}
+   curl https://addy.homelab.raaedkabir.com/login                                         # Unauthorized
+   ```
+
+7. When SES shows `mask.raaedkabir.com` as verified, create your account. The username can have only letters and digits:
+
+   ```zsh
+   cd /opt/addy
+   docker compose exec addy anonaddy anonaddy:create-user "<username>" "<your-email-address>"
+   ```
+
+   The `user_id` in the output is your first password. Open the link in the verification email, and log in to Pangolin and then to addy.io. Then open Settings > Security, change the password, and turn on two-factor authentication.
+
+8. Connect Vaultwarden:
+
+   1. In addy.io, open Settings > API and create an API key.
+   2. In a Bitwarden app, open Generator > Username and select Forwarded email alias. Select the service Addy.io, and enter the API key, the email domain `mask.raaedkabir.com`, and the self-host server URL `https://addy.homelab.raaedkabir.com`.
+   3. In the environment variables of Vaultwarden on TrueNAS, set `ALLOWED_CONNECT_SRC` to `https://addy.homelab.raaedkabir.com`. Without it, the web vault blocks the requests to addy.io. The browser extension, the desktop app, and the mobile apps do not need it.
+
+9. Test it. Create a mask, send an email to it from another address, and reply to that email. If nothing arrives, look at the mail log:
+
+   ```zsh
+   docker compose exec addy tail -n 50 /data/postfix/mail.log
+   ```
+
+The [releases](https://github.com/anonaddy/docker/releases) have a suffix that the image tags do not have. For example, the image of release `1.7.5-r1` is `1.7.5`. A later `-r` release replaces that image, and it can fix vulnerabilities. To update addy.io, change the tag in `compose.yaml` if there is a new version, and run this in `/opt/addy`:
+
+```zsh
+docker compose pull
+docker compose up -d
+```
+
 ## Update Pangolin
 
 Each container runs a fixed image tag from `/opt/pangolin/docker-compose.yml`. Pangolin's [update guide](https://docs.pangolin.net/self-host/how-to-update) has the full procedure.
@@ -261,3 +448,4 @@ cd /opt/pangolin && docker compose up -d
 
 - Docker opens the ports that it publishes, even if ufw blocks them. To see the ports that Pangolin publishes, run `docker port gerbil`.
 - The installer puts Pangolin in `/opt/pangolin`. Its data is in `/opt/pangolin/config` and `/opt/pangolin/docker-compose.yml`. Back them up (for example, to TrueNAS) so that you can restore them on a new VPS.
+- All data of addy.io is in `/opt/addy`. Back it up too. If you lose it, your masks stop working, and password reset emails for the accounts that use them do not arrive. Run `docker compose stop` before you copy the folder and `docker compose start` after, so that the copy of the database is complete.
