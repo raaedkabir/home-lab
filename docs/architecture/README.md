@@ -34,12 +34,12 @@ The diagram uses Libre Franklin, the same font as the web page of the diagram. G
 
 ## How `architecture.svg` is built
 
-The file is plain SVG. Positions are in px, in a 1280 × 1108 area (`viewBox="-20 -20 1280 1108"`). The parts follow each other in the file, and each part starts with a comment:
+The file is plain SVG. Positions are in px, in a 1280 × 1208 area (`viewBox="-20 -20 1280 1208"`). The parts follow each other in the file, and each part starts with a comment:
 
 | Comment | Part |
 | --- | --- |
 | `Your phones` | The two phones at the top, with the Pangolin and WireGuard addresses |
-| `VPS` | The RackNerd VPS: Traefik, Pangolin, and Gerbil |
+| `VPS` | The RackNerd VPS: Traefik, addy.io, Pangolin, and Gerbil. Also the envelope for the email that addy.io receives |
 | `AWS Cloud`, `Region`, `PangolinVpsStack`, `NasDnsStack` | The AWS part |
 | `Tunnel`, `Home arrows to AWS` | Labels of the arrows between the sections |
 | `HomeNAS` | The services on the NAS |
