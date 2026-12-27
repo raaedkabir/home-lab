@@ -9,7 +9,7 @@ Newt runs on TrueNAS and connects to Pangolin through a WireGuard tunnel, and Pa
 `bootstrap.sh` prepares a new Ubuntu 24.04 VPS:
 
 - The installed packages are up to date, and packages that are no longer needed are removed
-- The ufw firewall allows SSH (22/tcp), HTTP/HTTPS (80, 443/tcp), WireGuard for sites (51820/udp) and clients (21820/udp), and ping. The script shows the firewall status when it is done
+- The ufw firewall allows SSH (22/tcp), incoming mail for addy.io (25/tcp), HTTP/HTTPS (80, 443/tcp), WireGuard for sites (51820/udp) and clients (21820/udp), and ping. The script shows the firewall status when it is done
 - The latest Pangolin installer in `/root/installer`
 
 ## Deployment steps

@@ -1,4 +1,5 @@
 import type * as cdk from 'aws-cdk-lib/core';
+import type { AddyStackProps } from './addy-stack';
 import type { NasDnsStackProps } from './nas-dns-stack';
 import type { PangolinVpsStackProps } from './pangolin-vps-stack';
 
@@ -33,4 +34,13 @@ export const pangolinVpsSettings: PangolinVpsStackProps = {
   parentZone,
   // Public IPv4 address of the VPS that runs Pangolin
   vpsIp: '172.245.123.11',
+};
+
+export const addySettings: AddyStackProps = {
+  env,
+  // Domain of the email masks. addy.io owns all addresses in it
+  maskDomain: 'mask.raaedkabir.com',
+  // Name of addy.io on the VPS. The wildcard record of homelab.raaedkabir.com points it at vpsIp
+  mailHost: 'addy.homelab.raaedkabir.com',
+  parentZone,
 };

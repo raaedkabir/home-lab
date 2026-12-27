@@ -1,0 +1,72 @@
+# =============================================================================
+# compose.yaml — addy
+# addy.io email masks for mask.raaedkabir.com. Runs on the Pangolin VPS.
+# https://github.com/anonaddy/docker
+# =============================================================================
+
+services:
+  db:
+    image: mariadb:12
+    container_name: addy-db
+    restart: unless-stopped
+    command: ["mariadbd", "--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    environment:
+      MARIADB_RANDOM_ROOT_PASSWORD: "yes"
+      MARIADB_DATABASE: anonaddy
+      MARIADB_USER: anonaddy
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - ./db:/var/lib/mysql
+
+  redis:
+    image: redis:8-alpine
+    container_name: addy-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - ./redis:/data
+
+  addy:
+    image: anonaddy/anonaddy:1.7.5-r1
+    container_name: addy
+    restart: unless-stopped
+    depends_on:
+      - db
+      - redis
+    env_file: .env
+    # https://github.com/anonaddy/docker#environment-variables
+    environment:
+      TZ: America/Toronto
+      DB_HOST: db
+      REDIS_HOST: redis
+      APP_URL: https://addy.homelab.raaedkabir.com
+      ANONADDY_DOMAIN: mask.raaedkabir.com
+      ANONADDY_HOSTNAME: addy.homelab.raaedkabir.com
+      ANONADDY_ENABLE_REGISTRATION: "false"
+      ANONADDY_BANDWIDTH_LIMIT_ENABLED: "false"
+      ANONADDY_NEW_ALIAS_LIMIT: 100
+      POSTFIX_RELAYHOST: "[email-smtp.ca-central-1.amazonaws.com]:587"
+      POSTFIX_RELAYHOST_AUTH_ENABLE: "true"
+      POSTFIX_SMTP_TLS: encrypt
+      POSTFIX_STRIP_SENDER_HEADER: "true"
+      POSTFIX_SMTPD_TLS: may
+      POSTFIX_SMTPD_TLS_CERT_FILE: /tls/cert.pem
+      POSTFIX_SMTPD_TLS_KEY_FILE: /tls/key.pem
+      RSPAMD_ENABLE: "true"
+    volumes:
+      - ./data:/data
+      - ./tls:/tls:ro
+      # https://docs.rspamd.com/modules/dkim_signing/
+      - ./rspamd/disabled.conf:/etc/rspamd/override.d/dkim_signing.conf
+      # https://docs.rspamd.com/modules/arc/
+      - ./rspamd/disabled.conf:/etc/rspamd/override.d/arc.conf
+    ports:
+      - "25:25"
+    networks:
+      - default
+      - pangolin
+
+networks:
+  pangolin:
+    name: pangolin_frontend
+    external: true
