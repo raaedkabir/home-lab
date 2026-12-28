@@ -8,7 +8,7 @@ Configuration for the TrueNAS home lab.
 - `stacks/<name>/`: one folder per Docker Compose stack, with `compose.yaml`, `.env.example`, and the files that the stack builds.
 - `stacks/route53-ddns/`: Python updater that keeps the `nas.raaedkabir.com` A record on the public IP. Manage its Python dependencies with uv (`pyproject.toml`, `uv.lock`). `.github/workflows/route53-ddns.yml` tests it and pushes its image to GHCR (`ghcr.io/raaedkabir/route53-ddns`).
 - `stacks/budgets-home-lab-cost/`: Python service that serves the spend of the `home-lab` budget as JSON to a REST sensor in Home Assistant. Manage its Python dependencies with uv. `.github/workflows/budgets-home-lab-cost.yml` tests it and pushes its image to GHCR (`ghcr.io/raaedkabir/budgets-home-lab-cost`).
-- `pangolin-vps/`: setup of the VPS that runs Pangolin and addy.io (`README.md`, `bootstrap.sh`). Keep `bootstrap.sh` to the package updates, the ufw rules, and the installer download. `.gitignore` keeps the SSH key pair (`pangolin-vps-key*`) out of git.
+- `pangolin-vps/`: setup of the VPS that runs Pangolin and addy.io (`README.md`, `bootstrap.sh`, `backup.sh`, `backup-pangolin.sh`, `backup-addy.sh`). Keep `bootstrap.sh` to the package updates, the ufw rules, and the installer download. A TrueNAS Rsync Task runs `backup.sh`, which calls the other two backup scripts, over SSH just before rsync. So `backup.sh` must keep stdin and stdout free for rsync. `.gitignore` keeps the SSH key pair (`pangolin-vps-key*`) out of git.
 
 ## AWS CDK environment (shared with other projects)
 

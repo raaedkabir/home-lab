@@ -163,7 +163,7 @@ Install the agent as a binary, not with Docker. Only the binary agent shows pend
    | System       | Protocol | Target                                    |
    | ------------ | -------- | ----------------------------------------- |
    | HomeNAS      | HTTP     | `https://pangolin.homelab.raaedkabir.com` |
-   | HomeNAS      | ICMP     | `<vps-ip>`                                |
+   | HomeNAS      | ICMP     | `vps.homelab.raaedkabir.com`              |
    | Pangolin VPS | ICMP     | `1.1.1.1`                                 |
 
    The agent connects through Pangolin, so Beszel also shows the VPS as down when only Pangolin is down. The HomeNAS monitors show the difference: if the HTTP monitor fails but the ICMP monitor works, the VPS runs and the problem is in Pangolin.
@@ -368,6 +368,112 @@ docker compose pull
 docker compose up -d
 ```
 
+## Back up the VPS to TrueNAS
+
+`backup.sh` runs one script for each app. Each script saves its app in an archive in `/var/backups/vps`, and the app keeps running:
+
+- `backup-pangolin.sh` makes `pangolin.tar.gz`. It has `/opt/pangolin` and a copy of its database (`db.sqlite`), but not the old database copies
+- `backup-addy.sh` makes `addy.tar.gz`. It has `/opt/addy` and an export of its database (`anonaddy.sql`), but not the raw database files, the Redis data, and the mail queue
+
+Every night, a TrueNAS Rsync Task connects to the VPS with its own SSH key. The key can only run `backup.sh` and then read the two archives. So the task always gets new archives, and the VPS has no login for TrueNAS. If the backup fails, the task fails too. TrueNAS then shows an alert and keeps the last archives.
+
+The archives contain passwords and private keys. Keep them out of network shares, and out of cloud uploads that are not encrypted.
+
+1. In TrueNAS, open Datasets and create a dataset for the archives, for example `Backup/pangolin-vps`. Each run replaces the last archives, so make sure that a periodic snapshot task includes the dataset. The snapshots keep the older archives.
+
+2. Open Credentials > Backup Credentials and add an SSH connection:
+
+   | Setting         | Value                          |
+   | --------------- | ------------------------------ |
+   | Connection Name | `Pangolin VPS`                 |
+   | Setup Method    | Manual                         |
+   | Host            | `vps.homelab.raaedkabir.com`   |
+   | Username        | `root`                         |
+   | Private Key     | Generate New                   |
+   | Remote Host Key | Click Discover Remote Host Key |
+
+   Then open the new key pair under SSH Keypairs, and copy its public key.
+
+3. In this folder, copy the three scripts to the VPS, where `backup.sh` gets the name `vps-backup`. Then SSH in and open the list of allowed keys:
+
+   ```zsh
+   scp -i pangolin-vps-key backup-pangolin.sh backup-addy.sh root@<vps-ip>:/usr/local/sbin/
+   scp -i pangolin-vps-key backup.sh root@<vps-ip>:/usr/local/sbin/vps-backup
+   ssh -i pangolin-vps-key root@<vps-ip>
+   nano /root/.ssh/authorized_keys
+   ```
+
+   Add the public key from TrueNAS with the text below in front of it. [rrsync](https://manpages.ubuntu.com/manpages/noble/man1/rrsync.1.html) lets the key read only the folder with the archives. Keep everything on one line, because a key on a line of its own has full access to the VPS. Do not change the other lines:
+
+   ```text
+   restrict,command="/usr/local/sbin/vps-backup && exec rrsync -ro /var/backups/vps" <public-key>
+   ```
+
+4. In TrueNAS, open Data Protection and add an Rsync Task:
+
+   | Setting              | Value                                                                |
+   | -------------------- | -------------------------------------------------------------------- |
+   | Path                 | `/mnt/Backup/pangolin-vps`                                           |
+   | User                 | `root`                                                               |
+   | Direction            | Pull                                                                 |
+   | Rsync Mode           | SSH                                                                  |
+   | Connect using        | SSH connection from the keychain                                     |
+   | SSH Connection       | `Pangolin VPS`                                                       |
+   | Remote Path          | `/` instead of `/mnt`. The key makes this the folder of the archives |
+   | Validate Remote Path | Off. The key refuses this check                                      |
+   | Schedule             | Custom, shortly before the snapshot task, for example at 23:30       |
+   | Quiet                | Off. If it is on, TrueNAS does not show an alert when the task fails |
+
+5. Run the task once. Then make sure that both archives are in the dataset.
+
+### Restore the VPS
+
+On a new VPS, do steps 1 to 4 of the [deployment steps](#deployment-steps), but do not run the installer. To go back to an older archive on the same VPS, run `docker compose down` in `/opt/addy` and then in `/opt/pangolin`, and rename both folders.
+
+1. In the TrueNAS shell, copy the archives to the VPS. Older archives are in `/mnt/Backup/pangolin-vps/.zfs/snapshot/<snapshot>/`:
+
+   ```zsh
+   sudo scp /mnt/Backup/pangolin-vps/*.tar.gz root@<vps-ip>:/root/
+   ```
+
+2. SSH in. On a new VPS, install Docker:
+
+   ```zsh
+   ssh -i pangolin-vps-key root@<vps-ip>
+   curl -fsSL https://get.docker.com | sh
+   ```
+
+3. Restore Pangolin first, because addy.io uses its Docker network:
+
+   ```zsh
+   tar -xzf /root/pangolin.tar.gz -C /opt
+   mv /opt/db.sqlite /opt/pangolin/config/db/
+   cd /opt/pangolin && docker compose up -d
+   ```
+
+4. Unpack addy.io and start its empty database. Wait until the log shows `ready for connections` with `port: 3306`:
+
+   ```zsh
+   tar -xzf /root/addy.tar.gz -C /opt
+   cd /opt/addy && docker compose up -d db
+   docker compose logs -f db
+   ```
+
+5. Load the export, and start addy.io:
+
+   ```zsh
+   docker compose exec -T db sh -c 'mariadb -u root -p"$MARIADB_ROOT_PASSWORD" anonaddy' < /opt/anonaddy.sql
+   docker compose up -d
+   ```
+
+6. Make sure that the sites are online in the Pangolin dashboard and that your masks are in addy.io. Then delete the unpacked export and the copies of the archives:
+
+   ```zsh
+   rm /opt/anonaddy.sql /root/pangolin.tar.gz /root/addy.tar.gz
+   ```
+
+On a new VPS, do step 3 of the backup setup again too. Then open the SSH connection in TrueNAS and click Discover Remote Host Key again, because a new VPS has a new host key.
+
 ## Update Pangolin
 
 Each container runs a fixed image tag from `/opt/pangolin/docker-compose.yml`. Pangolin's [update guide](https://docs.pangolin.net/self-host/how-to-update) has the full procedure.
@@ -447,5 +553,5 @@ cd /opt/pangolin && docker compose up -d
 ## Notes
 
 - Docker opens the ports that it publishes, even if ufw blocks them. To see the ports that Pangolin publishes, run `docker port gerbil`.
-- The installer puts Pangolin in `/opt/pangolin`. Its data is in `/opt/pangolin/config` and `/opt/pangolin/docker-compose.yml`. Back them up (for example, to TrueNAS) so that you can restore them on a new VPS.
-- All data of addy.io is in `/opt/addy`. Back it up too. If you lose it, your masks stop working, and password reset emails for the accounts that use them do not arrive. Run `docker compose stop` before you copy the folder and `docker compose start` after, so that the copy of the database is complete.
+- The installer puts Pangolin in `/opt/pangolin`. Its data is in `/opt/pangolin/config` and `/opt/pangolin/docker-compose.yml`. All data of addy.io is in `/opt/addy`. If you lose it, your masks stop working, and password reset emails for the accounts that use them do not arrive. See [Back up the VPS to TrueNAS](#back-up-the-vps-to-truenas).
+- TrueNAS and Beszel use the name `vps.homelab.raaedkabir.com` instead of the IP address. The `*.homelab` record covers this name, so it needs no record of its own. If the IP address changes, set `vpsIp` in `lib/settings.ts` and deploy `PangolinVpsStack` again.

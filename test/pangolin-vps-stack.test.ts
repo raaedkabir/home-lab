@@ -84,8 +84,8 @@ test('Email for the masks goes to a name that points at the VPS', () => {
   });
 });
 
-test('Bootstrap script is valid bash', () => {
-  execFileSync('bash', ['-n', path.join(__dirname, '..', 'pangolin-vps', 'bootstrap.sh')]);
+test.each(['bootstrap.sh', 'backup.sh', 'backup-pangolin.sh', 'backup-addy.sh'])('%s is valid bash', (script) => {
+  execFileSync('bash', ['-n', path.join(__dirname, '..', 'pangolin-vps', script)]);
 });
 
 test.each<[string, Partial<PangolinVpsStackProps>, RegExp]>([
