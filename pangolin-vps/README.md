@@ -41,7 +41,7 @@ Newt runs on TrueNAS and connects to Pangolin through a WireGuard tunnel, and Pa
    ```
 
    - Installation directory: `/opt/pangolin`. Create it: yes
-   - Enterprise version: yes. It is free for personal use
+   - Enterprise version: no
    - PostgreSQL: no
    - Base domain: `homelab.raaedkabir.com`
    - Dashboard domain: `pangolin.homelab.raaedkabir.com` (the default)
@@ -62,6 +62,19 @@ Newt runs on TrueNAS and connects to Pangolin through a WireGuard tunnel, and Pa
 6. Open `https://pangolin.homelab.raaedkabir.com/auth/initial-setup` and create the admin account with the setup token from the installer output (also in `docker compose logs pangolin`, run in `/opt/pangolin`). The Let's Encrypt certificate can take a few minutes to be issued.
 
 7. In the dashboard, create a Newt site and run Newt on TrueNAS as a custom app using the Docker Compose snippet the dashboard shows. Then add a resource for each TrueNAS service that you want to expose.
+
+8. Hide the Enterprise features in the dashboard, because they do not work in the Community Edition. SSH in and add this line under `flags:` in `/opt/pangolin/config/config.yml`:
+
+   ```yaml
+       disable_enterprise_features: true
+   ```
+
+   Then restart Pangolin:
+
+   ```zsh
+   cd /opt/pangolin
+   docker compose restart pangolin
+   ```
 
 ## Integration API for Homepage
 
@@ -500,14 +513,14 @@ To get a notification for each release, open the [Pangolin repository](https://g
 
 ### Upgrade
 
-Pangolin's guide recommends that you go up one version at a time. Install the latest release of each minor version between yours and the newest one. For example, from 1.24.0, install 1.25.3, 1.26.0, 1.27.2, and then 1.28.3. Keep the Enterprise suffix in the tag: from 1.27.2 the tag is `<version>-ee`, and before that it is `ee-<version>`.
+Pangolin's guide recommends that you go up one version at a time. Install the latest release of each minor version between yours and the newest one. For example, from 1.24.0, install 1.25.3, 1.26.0, 1.27.2, and then 1.28.3. Use the tags that have only the version. Tags with `ee` are for the Enterprise Edition.
 
 1. SSH in, and download the image of each version while Pangolin still runs. This makes the downtime shorter:
 
    ```zsh
    ssh -i pangolin-vps-key root@<vps-ip>
    cd /opt/pangolin
-   for t in ee-1.25.3 ee-1.26.0 1.27.2-ee 1.28.3-ee; do docker pull docker.io/fosrl/pangolin:$t; done
+   for t in 1.25.3 1.26.0 1.27.2 1.28.3; do docker pull docker.io/fosrl/pangolin:$t; done
    ```
 
 2. Stop the stack and back up the install folder. The migrations change the database, and you cannot easily downgrade without this backup. Use `stop`, not `down`, because `down` also tries to remove the Docker network that addy.io shares:
