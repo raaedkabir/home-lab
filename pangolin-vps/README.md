@@ -510,10 +510,10 @@ Pangolin's guide recommends that you go up one version at a time. Install the la
    for t in ee-1.25.3 ee-1.26.0 1.27.2-ee 1.28.3-ee; do docker pull docker.io/fosrl/pangolin:$t; done
    ```
 
-2. Stop the stack and back up the install folder. The migrations change the database, and you cannot easily downgrade without this backup:
+2. Stop the stack and back up the install folder. The migrations change the database, and you cannot easily downgrade without this backup. Use `stop`, not `down`, because `down` also tries to remove the Docker network that addy.io shares:
 
    ```zsh
-   docker compose down
+   docker compose stop
    cp -a /opt/pangolin "/opt/pangolin-backup-$(date +%Y%m%d)"
    ```
 
@@ -545,7 +545,7 @@ Pangolin's guide recommends that you go up one version at a time. Install the la
 If a migration fails, put the backup back and start the old version:
 
 ```zsh
-docker compose down
+docker compose stop
 cd /opt && rm -rf pangolin && cp -a pangolin-backup-<date> pangolin
 cd /opt/pangolin && docker compose up -d
 ```
