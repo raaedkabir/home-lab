@@ -61,9 +61,24 @@ Newt runs on TrueNAS and connects to Pangolin through a WireGuard tunnel, and Pa
 
 6. Open `https://pangolin.homelab.raaedkabir.com/auth/initial-setup` and create the admin account with the setup token from the installer output (also in `docker compose logs pangolin`, run in `/opt/pangolin`). The Let's Encrypt certificate can take a few minutes to be issued.
 
-7. In the dashboard, create a Newt site and run Newt on TrueNAS as a custom app using the Docker Compose snippet the dashboard shows. Then add a resource for each TrueNAS service that you want to expose.
+7. Let Traefik retry certificate downloads. Let's Encrypt can answer 404 for a certificate that it just issued ([lego issue 3254](https://github.com/go-acme/lego/issues/3254)). Without a retry, Traefik drops the certificate and requests a new one, until it reaches the [limit](https://letsencrypt.org/docs/rate-limits/#new-certificates-per-exact-set-of-identifiers) of 5 certificates per name in 7 days. The retry is off by default, and it needs at least Traefik 3.7.23 or 3.8.3. SSH in and add this to the `traefik` service in `/opt/pangolin/docker-compose.yml`:
 
-8. Hide the Enterprise features in the dashboard, because they do not work in the Community Edition. SSH in and add this line under `flags:` in `/opt/pangolin/config/config.yml`:
+   ```yaml
+       environment:
+         LEGO_EXPERIMENTAL_NOT_FOUND_RETRY: "true"
+   ```
+
+   Then update and recreate Traefik:
+
+   ```zsh
+   cd /opt/pangolin
+   docker compose pull traefik
+   docker compose up -d traefik
+   ```
+
+8. In the dashboard, create a Newt site and run Newt on TrueNAS as a custom app using the Docker Compose snippet the dashboard shows. Then add a resource for each TrueNAS service that you want to expose.
+
+9. Hide the Enterprise features in the dashboard, because they do not work in the Community Edition. SSH in and add this line under `flags:` in `/opt/pangolin/config/config.yml`:
 
    ```yaml
        disable_enterprise_features: true
