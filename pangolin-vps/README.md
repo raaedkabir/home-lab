@@ -78,61 +78,18 @@ Newt runs on TrueNAS and connects to Pangolin through a WireGuard tunnel, and Pa
 
 ## Integration API for Homepage
 
-The [Homepage Pangolin widget](https://gethomepage.dev/widgets/services/pangolin/) gets sites and resources from Pangolin's [Integration API](https://docs.pangolin.net/self-host/advanced/integration-api). The API is at `https://api.homelab.raaedkabir.com/v1`. The wildcard A record already points this name to the VPS.
+The [Homepage Pangolin widget](https://gethomepage.dev/widgets/services/pangolin/) gets sites and resources from Pangolin's [Integration API](https://docs.pangolin.net/self-host/advanced/integration-api). Pangolin 1.29.0 and later serve the API at `https://pangolin.homelab.raaedkabir.com/api/v1/integration`, with no extra setup. The Swagger UI is at `https://pangolin.homelab.raaedkabir.com/api/v1/integration/docs`.
 
-1. SSH in and add this line under `flags:` in `/opt/pangolin/config/config.yml`:
+1. In the dashboard, open the organization's API keys and create a key with only the List Sites and List Resources permissions. The API is public, so do not give the key more permissions. Copy the key, because Pangolin shows it only once. The organization ID is in the dashboard URL, after `pangolin.homelab.raaedkabir.com/`.
 
-   ```yaml
-       enable_integration_api: true
-   ```
-
-2. In `/opt/pangolin/config/traefik/dynamic_config.yml`, add the two routers under `http.routers` and the service under `http.services`:
-
-   ```yaml
-       int-api-router-redirect:
-         rule: "Host(`api.homelab.raaedkabir.com`)"
-         service: int-api-service
-         entryPoints:
-           - web
-         middlewares:
-           - redirect-to-https
-           - badger
-
-       int-api-router:
-         rule: "Host(`api.homelab.raaedkabir.com`)"
-         service: int-api-service
-         entryPoints:
-           - websecure
-         tls:
-           certResolver: letsencrypt
-   ```
-
-   ```yaml
-       int-api-service:
-         loadBalancer:
-           servers:
-             - url: "http://pangolin:3003"
-   ```
-
-3. Restart Pangolin and Traefik:
-
-   ```zsh
-   cd /opt/pangolin
-   docker compose restart pangolin traefik
-   ```
-
-   Open `https://api.homelab.raaedkabir.com/v1/docs`. The Swagger UI shows when the API is on. Traefik gets the Let's Encrypt certificate on the first request, so this can take a minute.
-
-4. In the dashboard, open the organization's API keys and create a key with only the List Sites and List Resources permissions. The API is public, so do not give the key more permissions. Copy the key, because Pangolin shows it only once. The organization ID is in the dashboard URL, after `pangolin.homelab.raaedkabir.com/`.
-
-5. Add the widget to the service in Homepage's `services.yaml`. Homepage adds `/v1` to the URL:
+2. Add the widget to the service in Homepage's `services.yaml`. The widget calls `<url>/v1/org/<org>`, which is not the path of the API. The `../` in `org` corrects the path:
 
    ```yaml
    widget:
      type: pangolin
-     url: https://api.homelab.raaedkabir.com
+     url: https://pangolin.homelab.raaedkabir.com/api
      key: <api-key>
-     org: <org-id>
+     org: ../integration/org/<org-id>
    ```
 
 ## Monitor the VPS with Beszel

@@ -74,7 +74,7 @@
 <rect x="40" y="340" width="260" height="80" rx="6" class="box"/>
 <text x="56" y="361" class="h">Pangolin</text>
 <text x="56" y="379" class="s">dashboard and login</text>
-<text x="56" y="395" class="s">Integration API at api.homelab</text>
+<text x="56" y="395" class="s">Integration API for Homepage</text>
 <text x="56" y="411" class="s">sends email through SES</text>
 <rect x="40" y="440" width="260" height="60" rx="6" class="box"/>
 <text x="56" y="462" class="h">Gerbil</text>
